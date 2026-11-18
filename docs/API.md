@@ -2050,3 +2050,11 @@ The Agent Dashboard API provides:
 - ✅ **Pricing management** with custom rule support
 
 For interactive API exploration with live request/response examples, see the built-in Swagger UI at `/api/docs` and ReDoc at `/api/redoc`. For MCP integration, see [MCP.md](./MCP.md).
+
+## Lifecycle hook
+
+`POST /api/hooks/lifecycle` accepts a JSON object with `provider` (`hermes`, `codebuddy`, or `dsh`), `session_id`, `timestamp_ms` and `action`. Actions are `open`, `start`, `step`, `wait`, `resume`, `finish`, `interrupt`, `error`, and `close`. Use a stable `turn_id` where available and a stable `event_id` for retries. `wait` and `resume` must share the same `request_id`. Optional `cwd` and `tool` supply display metadata.
+
+When a hook token is configured, send it as `X-CCAM-Hook-Token`. A valid request returns `{ "ok": true, "applied": true }` if the transaction changed status or added an event. Duplicate, stale, or inapplicable events return `applied: false`. Invalid events return HTTP 400 and invalid hook credentials return HTTP 401.
+
+Both the plural `providers` filter and the exact `provider` Sessions filter accept the three provider IDs. Use the returned dashboard session ID in detail requests. See the [setup guide](./LIFECYCLE_PROVIDERS.md).

@@ -2172,6 +2172,11 @@ npm run mcp:start:repl         # interactive CLI with tab completion</code></pre
                   <td>Cursor chat/transcript safety-net interval (ms). Filesystem watching still imports CLI startup and prompt changes immediately; <code>0</code> disables only periodic discovery.</td>
                 </tr>
                 <tr>
+                  <td><code>DASHBOARD_HERMES_EVENT_FILE</code></td>
+                  <td>—</td>
+                  <td>Set an explicit Hermes lifecycle JSONL path or <code>0</code> to disable the feed.</td>
+                </tr>
+                <tr>
                   <td><code>DASHBOARD_CODEX_HOME</code></td>
                   <td><code>~/.codex</code></td>
                   <td>Optional Codex home. Settings saves this dashboard-only override, re-arms live rollout watching, and immediately scans the new <code>sessions/</code> tree.</td>
@@ -2228,6 +2233,7 @@ npm run mcp:start:repl         # interactive CLI with tab completion</code></pre
             </table>
           </div>
 
+          <p>Hermes, CodeBuddy IDE / VS Code, and DSH can report live session status, approvals, and turn completion. Select <strong>All providers</strong> in Display settings to see them.</p>
           <h3>Hook Configuration</h3>
           <p>
             The server writes the following to <code>~/.claude/settings.json</code> on every
@@ -7313,7 +7319,7 @@ npm run install-hooks</code></pre>
     <!-- Body-content translations — must load before script.js so the
          i18n engine sees window.__WIKI_CONTENT_I18N. Both are deferred, so they
          run in document order. -->
-    <script src="i18n-content.js?v=124" defer></script>
+    <script src="i18n-content.js?v=125" defer></script>
     <script src="script.js?v=59" defer></script>
     <script>
       (function () {

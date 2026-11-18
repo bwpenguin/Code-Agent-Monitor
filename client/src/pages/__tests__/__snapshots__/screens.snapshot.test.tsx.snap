@@ -8047,14 +8047,14 @@ exports[`screen snapshots > Settings 1`] = `
                 <span
                   class="text-sm font-medium text-gray-200"
                 >
-                  Both
+                  All providers
                 </span>
               </span>
             </span>
             <span
               class="mt-1 block text-xs leading-relaxed text-gray-500"
             >
-              Combine Claude Code, Cursor, and Codex data.
+              Show data from all connected providers.
             </span>
           </button>
         </div>

@@ -193,11 +193,13 @@ describe("Sessions provider filter", () => {
 
     expect(screen.getByRole("option", { name: "Claude Code" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Codex" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("option", { name: "Cursor" }));
+    expect(screen.getByRole("option", { name: "CodeBuddy" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "DSH" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "Hermes" }));
 
     await waitFor(() => {
       expect(listSessions).toHaveBeenLastCalledWith(
-        expect.objectContaining({ provider: "cursor" })
+        expect.objectContaining({ provider: "hermes" })
       );
     });
   });

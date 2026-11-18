@@ -100,7 +100,7 @@
     "actionClearRecents": "清除最近命令",
     "actionApiDocs": "打开 API 参考",
     "provider": {
-      "both": "Claude 与 Codex 数据",
+      "both": "全部来源的数据",
       "claude": "仅 Claude 数据",
       "codex": "仅 Codex 数据"
     },

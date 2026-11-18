@@ -141,10 +141,10 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "Ambos",
+    "both": "Todos los proveedores",
     "claudeDescription": "Mostrar datos de Claude Code y Cursor.",
     "codexDescription": "Mostrar solo datos de Codex.",
-    "bothDescription": "Combinar datos de Claude Code, Cursor y Codex.",
+    "bothDescription": "Muestra los datos de todos los proveedores conectados.",
     "beta": "Beta"
   },
   "hooks": {

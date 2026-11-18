@@ -206,6 +206,31 @@ db.exec(`
     FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE SET NULL
   );
 
+  CREATE TABLE IF NOT EXISTS lifecycle_state (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    turn_id TEXT,
+    phase TEXT NOT NULL,
+    observed_ms INTEGER NOT NULL,
+    pending TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS lifecycle_receipts (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    receipt TEXT NOT NULL,
+    PRIMARY KEY (session_id, receipt)
+  );
+
+  CREATE TABLE IF NOT EXISTS lifecycle_hermes_children (
+    session_id TEXT PRIMARY KEY
+  );
+
+  CREATE TABLE IF NOT EXISTS lifecycle_streams (
+    path TEXT PRIMARY KEY,
+    identity TEXT NOT NULL,
+    offset INTEGER NOT NULL,
+    boundary TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS token_usage (
     session_id TEXT NOT NULL,
     model TEXT NOT NULL DEFAULT 'unknown',

@@ -170,6 +170,7 @@ The `ccam` CLI and local MCP server expose sessions, agents, events, transcripts
 
 ## Documentation
 
+- **Hermes, CodeBuddy IDE / VS Code and DSH monitoring:** [Provider setup](./docs/LIFECYCLE_PROVIDERS.md)
 - **Complete product and operational reference:** [README-EN.md](./README-EN.md)
 - **Documentation index:** [docs/README.md](./docs/README.md)
 - **Task-oriented handbook:** [GitHub Wiki](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/wiki)

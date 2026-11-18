@@ -293,6 +293,7 @@ import { AgentCard } from "../components/AgentCard";
 import { SessionOverview } from "../components/SessionOverview";
 import { TodoProgressPanel } from "../components/TodoProgressPanel";
 import { ConversationView } from "../components/conversation/ConversationView";
+import { isLifecycleProvider, providerLabel } from "../lib/session-providers";
 import { SessionStatusBadge, AgentStatusBadge, REASON_ICONS } from "../components/StatusBadge";
 import { CopyButton } from "../components/event-views/primitives";
 import {
@@ -397,7 +398,9 @@ export function SessionDetail() {
   });
   // URL-backed so a link can point at a session's conversation or timeline
   // directly, not just at the session.
-  const [activeTab, setActiveTab] = useUrlTab(DETAIL_TABS, "agents");
+  const [requestedTab, setActiveTab] = useUrlTab(DETAIL_TABS, "agents");
+  const lifecycleOnly = isLifecycleProvider(session?.provider);
+  const activeTab = lifecycleOnly && requestedTab === "conversation" ? "timeline" : requestedTab;
   // Keep tabs mounted once visited so switching between them doesn't unmount/
   // remount their subtrees (which causes a perceptible flash on click).
   const [visitedTabs, setVisitedTabs] = useState<Set<DetailTab>>(() => new Set(["agents"]));
@@ -503,7 +506,7 @@ export function SessionDetail() {
       setSession(data.session);
       setAgents(data.agents);
       setWorkflows(data.workflows || []);
-      setCost(costData);
+      setCost(isLifecycleProvider(data.session.provider) ? null : costData);
       setError(null);
     } catch (err) {
       if (sequence !== loadSequenceRef.current || routeIdRef.current !== requestedId) return;
@@ -544,7 +547,7 @@ export function SessionDetail() {
 
   // Load transcripts list (for Agent → Conversation navigation ID mapping)
   useEffect(() => {
-    if (!id) return;
+    if (!id || lifecycleOnly) return;
     let cancelled = false;
     api.sessions
       .transcripts(id)
@@ -555,7 +558,7 @@ export function SessionDetail() {
     return () => {
       cancelled = true;
     };
-  }, [id, scope]);
+  }, [id, scope, lifecycleOnly]);
 
   // Navigate to Conversation tab and select the matching transcript when clicking an agent
   const navigateToAgentConversation = useCallback(
@@ -1005,12 +1008,7 @@ export function SessionDetail() {
                 >
                   {cfg
                     ? t(cfg.descKey, {
-                        provider:
-                          session.provider === "codex"
-                            ? "Codex"
-                            : session.provider === "cursor"
-                              ? "Cursor"
-                              : "Claude",
+                        provider: providerLabel(session.provider),
                       })
                     : t("detail.waitingBanner.generic")}
                 </div>
@@ -1073,20 +1071,22 @@ export function SessionDetail() {
           <Bot className="w-4 h-4" />
           {t("detail.agents")} ({agents.length})
         </button>
-        <button
-          onClick={() => {
-            setActiveTab("conversation");
-            setTranscriptNotFound(false);
-          }}
-          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-            activeTab === "conversation"
-              ? "border-violet-500 text-violet-400"
-              : "border-transparent text-gray-500 hover:text-gray-300"
-          }`}
-        >
-          <MessageSquare className="w-4 h-4" />
-          {t("detail.conversation")}
-        </button>
+        {!lifecycleOnly && (
+          <button
+            onClick={() => {
+              setActiveTab("conversation");
+              setTranscriptNotFound(false);
+            }}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              activeTab === "conversation"
+                ? "border-violet-500 text-violet-400"
+                : "border-transparent text-gray-500 hover:text-gray-300"
+            }`}
+          >
+            <MessageSquare className="w-4 h-4" />
+            {t("detail.conversation")}
+          </button>
+        )}
         <button
           onClick={() => {
             setActiveTab("timeline");
@@ -1246,7 +1246,11 @@ export function SessionDetail() {
                               // Expand/collapse of the subagent list is handled
                               // solely by the chevron button, so clicking a
                               // parent (incl. the main agent) no longer toggles.
-                              onClick={() => navigateToAgentConversation(agent)}
+                              onClick={
+                                lifecycleOnly
+                                  ? () => setActiveTab("timeline")
+                                  : () => navigateToAgentConversation(agent)
+                              }
                             />
                           </div>
                         </div>
@@ -1381,7 +1385,7 @@ export function SessionDetail() {
         </div>
       )}
 
-      {visitedTabs.has("conversation") && (
+      {!lifecycleOnly && visitedTabs.has("conversation") && (
         <div hidden={activeTab !== "conversation"}>
           <ConversationView sessionId={session.id} initialTranscriptId={pendingTranscriptId} />
         </div>

@@ -1499,6 +1499,17 @@ router.post("/codex", (req, res) => {
   });
 });
 
+router.post("/lifecycle", (req, res) => {
+  const { ingestLifecycle, normalizeLifecycleEvent } = require("../lib/lifecycle-ingest");
+  const event = normalizeLifecycleEvent(req.body);
+  if (!event) {
+    return res.status(400).json({
+      error: { code: "INVALID_INPUT", message: "Invalid lifecycle provider event" },
+    });
+  }
+  return res.json({ ok: true, applied: ingestLifecycle(event) });
+});
+
 router.post("/event", (req, res) => {
   let { hook_type, data } = req.body;
   if (!hook_type || !data) {

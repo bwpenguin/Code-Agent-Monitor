@@ -614,6 +614,8 @@ flowchart LR
 
 ---
 
+Hermes、CodeBuddy IDE / VS Code 和 DSH 支持实时会话、等待状态和事件时间线。在 **设置 → 显示** 中选择 **全部来源**。各工具的安装步骤见[生命周期来源接入指南](./docs/LIFECYCLE_PROVIDERS.md)。
+
 ## 配置
 
 | 环境变量 | 默认值 | 用途 |
@@ -630,6 +632,7 @@ flowchart LR
 | `DASHBOARD_SESSION_SYNC_MS` | `30000` | 新增或变化的 `~/.claude/projects` 文件的安全轮询间隔。`fs.watch` 仍会立即响应；`0` 只禁用轮询。 |
 | `DASHBOARD_CURSOR_HOME` | `~/.cursor` | Cursor Chat、Transcript、回填和持久快照的状态根目录。 |
 | `DASHBOARD_CURSOR_SYNC_MS` | `5000` | 基于指纹的 Cursor 安全轮询。设为 `0` 时监听器仍保持活动。 |
+| `DASHBOARD_HERMES_EVENT_FILE` | — | 本机 Hermes 事件日志路径。设为 `0` 可关闭监控。 |
 | `DASHBOARD_CODEX_HOME` | `CODEX_HOME` 或 `~/.codex` | Codex 状态根目录。Settings 会持久化覆盖值、重新启用监听并立即扫描。 |
 | `DASHBOARD_CODEX_SYNC_MS` | `4000` | Codex rollout 安全轮询。设为 `0` 时 Hook 和监听器仍保持活动。 |
 | `DASHBOARD_CODEX_MAX_ATTEMPTS` | `5` | 一个未变化且无法读取的 rollout 的尝试次数，包括首次尝试。大小或 mtime 变化会重置预算；耗尽时只记录一次。 |

@@ -197,6 +197,7 @@
  *
  * ----------------------------------------------------------------------------- */
 
+import { providerLabel } from "../lib/session-providers";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { BellRing, MessageSquareReply, Terminal, OctagonPause } from "lucide-react";
@@ -251,10 +252,10 @@ function ReasonChip({ reason }: { reason: AwaitingReason }) {
 function reasonDescription(
   t: TFunction,
   reason: AwaitingReason,
-  provider: "claude" | "cursor" | "codex" | undefined
+  provider: import("../lib/session-providers").SessionProvider | undefined
 ): string {
   return t(AWAITING_REASON_CONFIG[reason].descKey, {
-    provider: provider === "codex" ? "Codex" : provider === "cursor" ? "Cursor" : "Claude",
+    provider: providerLabel(provider),
   });
 }
 
@@ -306,7 +307,7 @@ interface AgentStatusBadgeProps {
    *  never squeezes the card title. */
   compact?: boolean;
   /** Product that owns the waiting row; drives provider wording in the tooltip. */
-  provider?: "claude" | "cursor" | "codex";
+  provider?: import("../lib/session-providers").SessionProvider;
   /** `dot` renders only the colored status dot (see {@link StatusDot}); for
    *  surfaces whose layout already conveys the status, e.g. a Kanban column. */
   variant?: "badge" | "dot";
@@ -375,7 +376,7 @@ interface SessionStatusBadgeProps {
    *  never squeezes the card title. */
   compact?: boolean;
   /** Product that owns the waiting row; drives provider wording in the tooltip. */
-  provider?: "claude" | "cursor" | "codex";
+  provider?: import("../lib/session-providers").SessionProvider;
   /** `dot` renders only the colored status dot (see {@link StatusDot}); for
    *  surfaces whose layout already conveys the status, e.g. a Kanban column. */
   variant?: "badge" | "dot";

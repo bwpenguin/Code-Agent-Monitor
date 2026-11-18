@@ -198,13 +198,16 @@ function createOpenApiSpec() {
           required: false,
           schema: { type: "string", example: "claude,codex" },
           description:
-            "Comma-separated stored providers to include: `claude`, `cursor`, and/or `codex`. Requesting `claude` also includes Cursor because the product scope groups their local workflows. Omit to include every provider.",
+            "Comma-separated stored providers to include: `claude`, `cursor`, `codex`, `hermes`, `codebuddy`, and/or `dsh`. Requesting `claude` also includes Cursor because the product scope groups their local workflows. Omit to include every provider.",
         },
         ExactSessionProviderQuery: {
           name: "provider",
           in: "query",
           required: false,
-          schema: { type: "string", enum: ["claude", "cursor", "codex"] },
+          schema: {
+            type: "string",
+            enum: ["claude", "cursor", "codex", "hermes", "codebuddy", "dsh"],
+          },
           description:
             "Exact stored provider for the Sessions list. Intersects the broader `providers` product scope instead of replacing it.",
         },
@@ -368,7 +371,10 @@ function createOpenApiSpec() {
                 "Credential-free Git remote URL first observed by an authenticated collector. Consumers may canonicalize it to match a repository across machine-local working-directory paths.",
             },
             model: { type: "string", nullable: true },
-            provider: { type: "string", enum: ["claude", "cursor", "codex"] },
+            provider: {
+              type: "string",
+              enum: ["claude", "cursor", "codex", "hermes", "codebuddy", "dsh"],
+            },
             started_at: { type: "string", format: "date-time" },
             ended_at: { type: "string", format: "date-time", nullable: true },
             metadata: {

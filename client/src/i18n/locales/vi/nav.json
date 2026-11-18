@@ -100,7 +100,7 @@
     "actionClearRecents": "Xóa các lệnh gần đây",
     "actionApiDocs": "Mở tài liệu API",
     "provider": {
-      "both": "dữ liệu Claude và Codex",
+      "both": "dữ liệu của tất cả nhà cung cấp",
       "claude": "chỉ dữ liệu Claude",
       "codex": "chỉ dữ liệu Codex"
     },

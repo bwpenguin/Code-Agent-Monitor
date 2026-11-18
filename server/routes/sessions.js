@@ -20,6 +20,7 @@ const {
   parseExactProvider,
   providerColumnClause,
 } = require("../lib/provider-filter");
+const { isLifecycleProvider } = require("../lib/lifecycle-providers");
 const { getCodexProcessSessions } = require("../lib/codex-process-overlay");
 const { extractSessionTaskProgress } = require("../lib/task-progress");
 const {
@@ -692,6 +693,8 @@ router.get("/:id/transcripts", async (req, res) => {
     return res.status(404).json({ error: { code: "NOT_FOUND", message: "Session not found" } });
   }
 
+  if (isLifecycleProvider(session.provider)) return res.json({ transcripts: [] });
+
   // Codex uses a single append-only rollout. Cursor uses a main JSONL plus an
   // optional sibling subagents directory. Surface both through the same
   // provider-agnostic transcript contract as Claude Code.
@@ -1011,6 +1014,7 @@ function inlineClaudeImage(block) {
 
 /** Resolve only the exact transcript selected by the reader/image request. */
 function resolveSessionTranscriptPath(session, sessionId, agentId, runId) {
+  if (isLifecycleProvider(session.provider)) return null;
   if (session.provider === "codex") {
     return session.transcript_path && fs.existsSync(session.transcript_path)
       ? session.transcript_path
@@ -1630,6 +1634,9 @@ router.get("/:id/transcript", async (req, res) => {
     }
   }
 
+  if (isLifecycleProvider(session.provider)) {
+    return res.json({ messages: [], total: 0, has_more: false, last_line: 0, first_line: 0 });
+  }
   // Determine the JSONL file path to read. Prefer the live file under
   // ~/.claude/projects, then fall back to the dashboard's durable snapshot —
   // the live file is gone once Claude Code prunes it under cleanupPeriodDays

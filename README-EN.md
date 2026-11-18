@@ -612,6 +612,8 @@ flowchart LR
 
 ---
 
+Hermes, CodeBuddy IDE / VS Code, and DSH report live sessions, waits, and timeline events. Choose **All providers** under **Settings → Display**. Follow the [lifecycle provider setup guide](./docs/LIFECYCLE_PROVIDERS.md) to connect each tool.
+
 ## Configuration
 
 | Environment variable | Default | Purpose |
@@ -628,6 +630,7 @@ flowchart LR
 | `DASHBOARD_SESSION_SYNC_MS` | `30000` | Safety poll for new or changed `~/.claude/projects` files. `fs.watch` remains immediate; `0` disables only polling. |
 | `DASHBOARD_CURSOR_HOME` | `~/.cursor` | Cursor state root for chats, transcripts, backfill, and durable snapshots. |
 | `DASHBOARD_CURSOR_SYNC_MS` | `5000` | Fingerprinted Cursor safety poll. Watchers stay active when `0` disables polling. |
+| `DASHBOARD_HERMES_EVENT_FILE` | — | Local Hermes event log path. Set to `0` to disable monitoring. |
 | `DASHBOARD_CODEX_HOME` | `CODEX_HOME` or `~/.codex` | Codex state root. Settings persists an override, rearms watching, and scans immediately. |
 | `DASHBOARD_CODEX_SYNC_MS` | `4000` | Codex rollout safety poll. Hooks and watchers remain active when set to `0`. |
 | `DASHBOARD_CODEX_MAX_ATTEMPTS` | `5` | Attempts for one unchanged unreadable rollout, including the first. A size or mtime change resets the budget; exhaustion logs once. |

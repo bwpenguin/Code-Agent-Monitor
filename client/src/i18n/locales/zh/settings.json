@@ -141,10 +141,10 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "两者",
+    "both": "全部来源",
     "claudeDescription": "显示 Claude Code 和 Cursor 数据。",
     "codexDescription": "仅显示 Codex 数据。",
-    "bothDescription": "合并 Claude Code、Cursor 和 Codex 数据。",
+    "bothDescription": "显示所有接入来源的数据。",
     "beta": "测试版"
   },
   "hooks": {

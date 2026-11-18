@@ -141,10 +141,10 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "Cả hai",
+    "both": "Tất cả nhà cung cấp",
     "claudeDescription": "Hiển thị dữ liệu Claude Code và Cursor.",
     "codexDescription": "Chỉ hiển thị dữ liệu Codex.",
-    "bothDescription": "Kết hợp dữ liệu Claude Code, Cursor và Codex.",
+    "bothDescription": "Hiển thị dữ liệu từ tất cả nhà cung cấp đã kết nối.",
     "beta": "Beta"
   },
   "hooks": {

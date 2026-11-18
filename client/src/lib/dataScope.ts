@@ -258,7 +258,7 @@ import { useSyncExternalStore } from "react";
  * machine only), or `selected` (the chosen sources).
  */
 export type ScopeMode = "all" | "local" | "selected";
-/** Which product's data is shown: Claude-compatible (Claude Code and Cursor), Codex, or both. */
+/** Which product's data is shown: Claude-compatible (Claude Code and Cursor), Codex, or every provider. */
 export type ProviderScope = "claude" | "codex" | "both";
 
 /** The global data scope applied to every scoped list and aggregate request. */
@@ -368,7 +368,7 @@ export function activeSourcesParam(): string | null {
   return current.selected.length > 0 ? current.selected.join(",") : "local";
 }
 
-/** The `providers` API query value, or null when the viewer selected both products. */
+/** The `providers` API query value, or null when the viewer selected all providers. */
 export function activeProvidersParam(): string | null {
   return current.provider === "both" ? null : current.provider || "claude";
 }

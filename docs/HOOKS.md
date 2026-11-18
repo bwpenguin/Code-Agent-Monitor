@@ -946,3 +946,7 @@ The hook system provides:
 - ✅ **Easy installation** - One-command setup
 
 For server-side processing, see [server/README.md](../server/README.md).
+
+## Hermes, CodeBuddy and DSH
+
+The [lifecycle provider setup guide](./LIFECYCLE_PROVIDERS.md) covers the Hermes JSONL stream, CodeBuddy IDE command hooks, and the DSH Cordis plugin. Their normalized actions project onto the usual session and agent lifecycle. An explicit close ends a session and a successful turn leaves it waiting for its next prompt.

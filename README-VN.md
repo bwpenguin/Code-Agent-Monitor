@@ -612,6 +612,8 @@ flowchart LR
 
 ---
 
+Hermes, CodeBuddy IDE / VS Code và DSH hiển thị phiên trực tiếp, trạng thái chờ và dòng thời gian sự kiện. Chọn **Tất cả nhà cung cấp** trong **Cài đặt → Hiển thị**. Xem [hướng dẫn kết nối sự kiện vòng đời](./docs/LIFECYCLE_PROVIDERS.md) để thiết lập từng công cụ.
+
 ## Cấu hình
 
 | Biến môi trường | Mặc định | Mục đích |
@@ -628,6 +630,7 @@ flowchart LR
 | `DASHBOARD_SESSION_SYNC_MS` | `30000` | Poll an toàn cho tệp mới hoặc đã đổi trong `~/.claude/projects`. `fs.watch` vẫn tức thì; `0` chỉ tắt polling. |
 | `DASHBOARD_CURSOR_HOME` | `~/.cursor` | Thư mục gốc trạng thái Cursor cho chat, transcript, backfill và snapshot bền vững. |
 | `DASHBOARD_CURSOR_SYNC_MS` | `5000` | Poll an toàn Cursor có fingerprint. Watcher vẫn hoạt động khi `0` tắt polling. |
+| `DASHBOARD_HERMES_EVENT_FILE` | — | Đường dẫn nhật ký sự kiện Hermes cục bộ. Đặt thành `0` để tắt theo dõi. |
 | `DASHBOARD_CODEX_HOME` | `CODEX_HOME` hoặc `~/.codex` | Thư mục gốc trạng thái Codex. Cài đặt lưu override, bật lại watcher và quét ngay. |
 | `DASHBOARD_CODEX_SYNC_MS` | `4000` | Poll an toàn rollout Codex. Hook và watcher vẫn hoạt động khi đặt `0`. |
 | `DASHBOARD_CODEX_MAX_ATTEMPTS` | `5` | Số lần thử cho một rollout không đọc được và không đổi, tính cả lần đầu. Thay đổi kích thước hoặc mtime đặt lại ngân sách; khi hết chỉ log một lần. |

@@ -215,14 +215,16 @@ async function mount() {
 it("puts the estimate disclaimer and selected scope on the cost info icon", async () => {
   await mount();
   const value = screen.getByText("$1,000.12");
-  expect(screen.queryByText("Sources: This machine only · Products: Both")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Sources: This machine only · Products: All providers")
+  ).not.toBeInTheDocument();
   expect(value.parentElement).not.toHaveAttribute("tabindex");
   fireEvent.focus(screen.getByLabelText("About API cost estimate"));
   const tooltip = screen.getByRole("tooltip");
   expect(tooltip).toHaveClass("font-sans");
   expect(tooltip).not.toHaveClass("font-mono");
   expect(tooltip).toHaveTextContent("API-equivalent estimate, not subscription charges.");
-  expect(tooltip).toHaveTextContent("Sources: This machine only · Products: Both");
+  expect(tooltip).toHaveTextContent("Sources: This machine only · Products: All providers");
 });
 
 it("lists unpriced models inside the cost info tooltip", async () => {

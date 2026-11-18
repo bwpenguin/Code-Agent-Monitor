@@ -501,6 +501,7 @@ Claude turn-duration ingestion assigns each `TurnDuration` a stable transcript i
 | ------ | ------------------ | ---------------------------------------------- |
 | `POST` | `/api/hooks/event` | Ingest one Claude Code hook event envelope     |
 | `POST` | `/api/hooks/codex` | Acknowledge a Codex lifecycle notification and asynchronously ingest its rollout (or, for a rollout-less run, the payload itself) |
+| `POST` | `/api/hooks/lifecycle` | Apply normalized Hermes, CodeBuddy, or DSH lifecycle metadata. |
 | `POST` | `/api/hooks/ingest-batch` | Third session-data ingestion path (see [Remote Data Sources](#remote-data-sources) for the other two): a roaming/NAT'd machine the dashboard can never reach to pull FROM pushes a batch of its own session data instead |
 | `POST` | `/api/hooks/ingest-transcript` | Append a registered remote-push Claude session's main or subagent transcript JSONL in offset-checked chunks |
 
@@ -1680,6 +1681,7 @@ DASHBOARD_SESSION_SYNC_MS=30000    # Continuous project-sync poll interval (ms);
 DASHBOARD_CURSOR_HOME=             # Optional Cursor home; defaults to ~/.cursor for native history and chat metadata
 DASHBOARD_CURSOR_STATE_DB=         # Optional Cursor IDE state.vscdb (read-only, chat titles); defaults to the per-platform User/globalStorage path
 DASHBOARD_CURSOR_SYNC_MS=5000      # Cursor chat/transcript safety-net poll (ms); 0 keeps watchers but disables polling
+DASHBOARD_HERMES_EVENT_FILE=      # Override the local Hermes JSONL path. 0 disables polling.
 DASHBOARD_CODEX_HOME=              # Optional Codex home; Settings saves this dashboard-only override and immediately re-arms live watching
 DASHBOARD_CODEX_SYNC_MS=4000       # Codex rollout safety-net poll (ms); 0 disables poll (watcher stays)
 DASHBOARD_CODEX_MAX_ATTEMPTS=5     # Consecutive failed ingest attempts per unchanged rollout, including the first attempt
@@ -1832,3 +1834,5 @@ Local watchdog, boot reaping, and Codex discovery now await bounded asynchronous
 Remote retries preserve `last_error` and the status-message `error` field while checking. Settings labels it as the last error during retry; a successful sync clears the diagnostic. Previously imported rows and the last successful receipt remain available when transport fails.
 
 The built-in SQLite adapter isolates nested transaction callbacks with savepoints, so a failed session import rolls back without aborting the surrounding batch. API reader failures retain their HTTP status and use a structured JSON error without SQL details or a stack. Changing connection settings or disabling a syncing source resets its obsolete live status while preserving the last successful receipt.
+
+See [Lifecycle provider setup](../docs/LIFECYCLE_PROVIDERS.md) for the Hermes tailer and the CodeBuddy and DSH hook senders.

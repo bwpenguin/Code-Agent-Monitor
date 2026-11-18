@@ -100,7 +100,7 @@
     "actionClearRecents": "Borrar los comandos recientes",
     "actionApiDocs": "Abrir la referencia de la API",
     "provider": {
-      "both": "datos de Claude y Codex",
+      "both": "datos de todos los proveedores",
       "claude": "solo datos de Claude",
       "codex": "solo datos de Codex"
     },

@@ -138,7 +138,7 @@ it("does not call a complete scoped estimate a subscription bill", () => {
   expect(
     screen.getByText("API-equivalent estimate, not subscription charges.")
   ).toBeInTheDocument();
-  expect(screen.getByText("Sources: All sources · Products: Both")).toHaveAttribute(
+  expect(screen.getByText("Sources: All sources · Products: All providers")).toHaveAttribute(
     "href",
     "/settings#remote-sources"
   );

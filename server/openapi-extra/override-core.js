@@ -393,6 +393,71 @@ const paths = {
       },
     },
   },
+  "/api/hooks/lifecycle": {
+    post: {
+      tags: ["Hooks"],
+      operationId: "ingestLifecycleHook",
+      summary: "Apply a Hermes, CodeBuddy or DSH lifecycle event",
+      description:
+        "Applies lifecycle metadata transactionally. A duplicate, stale or inapplicable event returns applied=false. Send X-CCAM-Hook-Token when DASHBOARD_HOOK_TOKEN is configured.",
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["provider", "action", "session_id", "timestamp_ms"],
+              properties: {
+                provider: { type: "string", enum: ["hermes", "codebuddy", "dsh"] },
+                action: {
+                  type: "string",
+                  enum: [
+                    "open",
+                    "start",
+                    "step",
+                    "wait",
+                    "resume",
+                    "finish",
+                    "error",
+                    "interrupt",
+                    "close",
+                  ],
+                },
+                session_id: { type: "string", minLength: 1, maxLength: 240 },
+                timestamp_ms: { type: "integer", format: "int64", minimum: 0 },
+                turn_id: { type: "string", maxLength: 240, nullable: true },
+                event_id: { type: "string", maxLength: 240, nullable: true },
+                request_id: {
+                  type: "string",
+                  maxLength: 240,
+                  nullable: true,
+                  description: "Required for wait and resume.",
+                },
+                cwd: { type: "string", maxLength: 2048, nullable: true },
+                tool: { type: "string", maxLength: 160, nullable: true },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "Event applied or ignored without changing session state.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ok", "applied"],
+                properties: { ok: { type: "boolean" }, applied: { type: "boolean" } },
+              },
+            },
+          },
+        },
+        400: { description: "Malformed lifecycle event." },
+        401: { description: "Missing or invalid configured hook token." },
+      },
+    },
+  },
   "/api/hooks/event": {
     post: {
       tags: ["Hooks"],

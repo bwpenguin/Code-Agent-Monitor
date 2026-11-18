@@ -100,7 +100,7 @@
     "actionClearRecents": "최근 명령 지우기",
     "actionApiDocs": "API 레퍼런스 열기",
     "provider": {
-      "both": "Claude 및 Codex 데이터",
+      "both": "모든 공급자 데이터",
       "claude": "Claude 데이터만",
       "codex": "Codex 데이터만"
     },

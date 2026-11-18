@@ -141,10 +141,10 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "둘 다",
+    "both": "모든 공급자",
     "claudeDescription": "Claude Code 및 Cursor 데이터를 표시합니다.",
     "codexDescription": "Codex 데이터만 표시합니다.",
-    "bothDescription": "Claude Code, Cursor 및 Codex 데이터를 함께 표시합니다.",
+    "bothDescription": "연결된 모든 공급자의 데이터를 표시합니다.",
     "beta": "베타"
   },
   "hooks": {

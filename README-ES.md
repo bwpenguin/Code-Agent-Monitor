@@ -611,6 +611,8 @@ flowchart LR
 
 ---
 
+Hermes, CodeBuddy IDE / VS Code y DSH muestran sesiones en directo, estados de espera y cronologías de eventos. Selecciona **Todos los proveedores** en **Ajustes → Pantalla**. Consulta la [guía de conexión de proveedores](./docs/LIFECYCLE_PROVIDERS.md) para configurar cada herramienta.
+
 ## Configuración
 
 | Variable de entorno | Valor predeterminado | Propósito |
@@ -627,6 +629,7 @@ flowchart LR
 | `DASHBOARD_SESSION_SYNC_MS` | `30000` | Polling de seguridad para archivos nuevos o modificados en `~/.claude/projects`. `fs.watch` sigue siendo inmediato. `0` solo desactiva el polling. |
 | `DASHBOARD_CURSOR_HOME` | `~/.cursor` | Raíz del estado de Cursor para chats, transcripciones, backfill y snapshots persistentes. |
 | `DASHBOARD_CURSOR_SYNC_MS` | `5000` | Polling de seguridad de Cursor con fingerprint. Los watchers siguen activos cuando `0` desactiva el polling. |
+| `DASHBOARD_HERMES_EVENT_FILE` | — | Ruta del registro local de eventos de Hermes. Usa `0` para desactivar la supervisión. |
 | `DASHBOARD_CODEX_HOME` | `CODEX_HOME` or `~/.codex` | Raíz del estado de Codex. Configuración conserva una sobreescritura, reactiva el watcher y explora de inmediato. |
 | `DASHBOARD_CODEX_SYNC_MS` | `4000` | Polling de seguridad para rollouts de Codex. Los hooks y watchers siguen activos cuando se configura en `0`. |
 | `DASHBOARD_CODEX_MAX_ATTEMPTS` | `5` | Intentos para un rollout ilegible sin cambios, incluido el primero. Un cambio de tamaño o mtime reinicia el presupuesto. El agotamiento solo se registra una vez. |

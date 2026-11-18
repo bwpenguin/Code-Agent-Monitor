@@ -252,6 +252,7 @@ import type { RemoteSource } from "../lib/api";
 import { eventBus } from "../lib/eventBus";
 import { isRemoteDataRefreshMessage } from "../lib/remoteDataEvents";
 import { useDataScope, type ProviderScope } from "../lib/dataScope";
+import { LIFECYCLE_PROVIDERS, LIFECYCLE_PROVIDER_IDS } from "../lib/session-providers";
 import { SessionStatusBadge } from "../components/StatusBadge";
 import { TodoProgressIndicator } from "../components/TodoProgressIndicator";
 import { EmptyState } from "../components/EmptyState";
@@ -294,7 +295,13 @@ function isTransientProcessSession(session: Session): boolean {
  *  `""` is the "all" pseudo-filter the server treats as no status constraint. */
 const SESSION_FILTERS = ["", "active", "waiting", "completed", "error", "abandoned"] as const;
 /** Stored session providers accepted by the page-local provider filter. */
-const SESSION_PROVIDER_FILTERS = ["", "claude", "cursor", "codex"] as const;
+const SESSION_PROVIDER_FILTERS = [
+  "",
+  "claude",
+  "cursor",
+  "codex",
+  ...LIFECYCLE_PROVIDER_IDS,
+] as const;
 type SessionProviderFilter = (typeof SESSION_PROVIDER_FILTERS)[number];
 /** Provider choices that make sense inside each global product scope. */
 const PROVIDER_FILTERS_BY_SCOPE: Record<ProviderScope, readonly SessionProviderFilter[]> = {
@@ -372,6 +379,7 @@ export function Sessions() {
     claude: t("providerClaude"),
     cursor: t("providerCursor"),
     codex: t("providerCodex"),
+    ...LIFECYCLE_PROVIDERS,
   };
   const PROVIDER_FILTER_OPTIONS = availableProviderFilters.map((value) => ({
     value,
@@ -670,7 +678,7 @@ export function Sessions() {
         {/* Provider selector. Its choices stay inside the product family the
             user enabled in onboarding or Settings: Claude Code scope offers
             Claude Code and Cursor, Codex scope offers Codex, and Both offers
-            all three stored session providers. */}
+            all stored session providers. */}
         <div className="w-full shrink-0 sm:w-[160px] [&>div>button]:h-[38px]">
           <Select<SessionProviderFilter>
             value={effectiveProviderFilter}

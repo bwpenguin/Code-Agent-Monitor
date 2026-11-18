@@ -1,0 +1,274 @@
+/**
+ * @file Persists normalized provider events and publishes committed session, agent and timeline updates.
+ * @author Son Nguyen <hoangson091104@gmail.com>
+ */
+
+const { createHash } = require("node:crypto");
+const { db, stmts } = require("../db");
+const { broadcast } = require("../websocket");
+const { LIFECYCLE_PROVIDERS, isLifecycleProvider } = require("./lifecycle-providers");
+
+const ACTIONS = {
+  open: ["SessionStart", "Session opened"],
+  start: ["UserPromptSubmit", "Turn started"],
+  step: ["PreToolUse", "Tool started"],
+  wait: ["Notification", "Waiting for input"],
+  resume: ["PostToolUse", "Input received"],
+  finish: ["Stop", "Turn finished"],
+  error: ["APIError", "Turn failed"],
+  interrupt: ["Interrupted", "Turn interrupted"],
+  close: ["SessionEnd", "Session closed"],
+};
+
+function normalizeLifecycleEvent(raw) {
+  if (
+    !raw ||
+    !isLifecycleProvider(raw.provider) ||
+    typeof raw.action !== "string" ||
+    !Object.hasOwn(ACTIONS, raw.action)
+  )
+    return null;
+  const text = (key, max) =>
+    typeof raw[key] === "string" && raw[key].length <= max ? raw[key].trim() || null : null;
+  const sessionId = text("session_id", 240);
+  const requestId = text("request_id", 240);
+  const turnId = text("turn_id", 240);
+  const eventId = text("event_id", 240);
+  const timestamp = raw.timestamp_ms;
+  if (
+    !sessionId ||
+    !Number.isSafeInteger(timestamp) ||
+    timestamp < 0 ||
+    timestamp > Date.now() + 60_000 ||
+    (raw.turn_id != null && !turnId) ||
+    (raw.event_id != null && !eventId) ||
+    ((raw.action === "wait" || raw.action === "resume") && !requestId)
+  )
+    return null;
+  return {
+    provider: raw.provider,
+    sessionId,
+    turnId,
+    requestId,
+    eventId,
+    timestamp,
+    action: raw.action,
+    cwd: text("cwd", 2048),
+    tool: text("tool", 160),
+  };
+}
+
+const getState = db.prepare("SELECT * FROM lifecycle_state WHERE session_id = ?");
+const putState = db.prepare(
+  "INSERT INTO lifecycle_state(session_id, turn_id, phase, observed_ms, pending) VALUES (?, ?, ?, ?, ?) " +
+    "ON CONFLICT(session_id) DO UPDATE SET turn_id=excluded.turn_id, phase=excluded.phase, " +
+    "observed_ms=excluded.observed_ms, pending=excluded.pending"
+);
+const claimEvent = db.prepare("INSERT INTO lifecycle_receipts(session_id, receipt) VALUES (?, ?)");
+const hasEvent = db.prepare(
+  "SELECT 1 FROM lifecycle_receipts WHERE session_id = ? AND receipt = ?"
+);
+const putSession = db.prepare(
+  "INSERT INTO sessions (id, provider, source, name, status, cwd, started_at, updated_at, ended_at, " +
+    "awaiting_input_since, awaiting_reason) VALUES (?, ?, 'local', ?, ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(id) DO UPDATE SET status=excluded.status, cwd=COALESCE(excluded.cwd,sessions.cwd), " +
+    "updated_at=excluded.updated_at, ended_at=excluded.ended_at, " +
+    "awaiting_reason=excluded.awaiting_reason, awaiting_input_since=excluded.awaiting_input_since"
+);
+const putAgent = db.prepare(
+  "INSERT INTO agents (id, session_id, name, type, status, current_tool, started_at, updated_at, " +
+    "ended_at, awaiting_input_since, awaiting_reason) VALUES (?, ?, ?, 'main', ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(id) DO UPDATE SET status=excluded.status, current_tool=excluded.current_tool, " +
+    "updated_at=excluded.updated_at, ended_at=excluded.ended_at, " +
+    "awaiting_reason=excluded.awaiting_reason, awaiting_input_since=excluded.awaiting_input_since"
+);
+
+function storageId(event) {
+  return event.provider + ":" + Buffer.from(event.sessionId).toString("base64url");
+}
+
+function reduce(event, state, sessionId) {
+  const { action, turnId, requestId, timestamp, provider } = event;
+  const phase = state?.phase;
+  const currentTurn = state?.turn_id ?? null;
+  if (state && timestamp < state.observed_ms) return null;
+  const activeTurn = phase === "working" || phase === "blocked";
+  const closed = phase === "closed" || phase === "closed_error";
+
+  const implicitStart =
+    (action === "step" || action === "wait") &&
+    (provider === "hermes" || provider === "codebuddy") &&
+    !activeTurn &&
+    !closed;
+  if (action === "start" || implicitStart) {
+    if (turnId && (turnId === currentTurn || hasEvent.get(sessionId, "turn:" + turnId)))
+      return null;
+    return {
+      turn: turnId,
+      phase: action === "wait" ? "blocked" : "working",
+      pending: action === "wait" ? [requestId] : [],
+    };
+  }
+
+  // Legacy senders omit turn ids on some hooks. An explicit id must match.
+  if (turnId && turnId !== currentTurn) return null;
+  const pending = JSON.parse(state?.pending ?? "[]");
+  switch (action) {
+    case "open":
+      return !state || closed ? { turn: null, phase: "idle", pending: [] } : null;
+    case "step":
+      return activeTurn ? { turn: currentTurn, phase, pending } : null;
+    case "wait":
+      if (!activeTurn || pending.includes(requestId) || pending.length >= 128) return null;
+      pending.push(requestId);
+      return { turn: currentTurn, phase: "blocked", pending };
+    case "resume": {
+      if (!activeTurn || !pending.includes(requestId)) return null;
+      const remaining = pending.filter((id) => id !== requestId);
+      return {
+        turn: currentTurn,
+        phase: remaining.length ? "blocked" : "working",
+        pending: remaining,
+      };
+    }
+    case "finish":
+      return activeTurn && (provider !== "codebuddy" || !pending.length)
+        ? { turn: currentTurn, phase: "finished", pending: [] }
+        : null;
+    case "error":
+    case "interrupt":
+      return activeTurn || (provider === "hermes" && phase === "finished")
+        ? { turn: currentTurn, phase: action, pending: [] }
+        : null;
+    case "close":
+      return state && !closed
+        ? { turn: currentTurn, phase: phase === "error" ? "closed_error" : "closed", pending: [] }
+        : null;
+    default:
+      return null;
+  }
+}
+
+function writeLifecycleEvent(event) {
+  const sessionId = storageId(event);
+  const agentId = sessionId + ":main";
+  const session = stmts.getSession.get(sessionId);
+  if (session && (session.provider !== event.provider || session.source !== "local")) return null;
+  const agent = stmts.getAgent.get(agentId);
+  if (agent && agent.session_id !== sessionId) return null;
+  const receipt = createHash("sha256")
+    .update(
+      JSON.stringify(
+        event.eventId
+          ? [event.turnId, event.eventId]
+          : [event.turnId, event.action, event.requestId, event.timestamp, event.tool]
+      )
+    )
+    .digest("hex");
+  if (hasEvent.get(sessionId, receipt)) return null;
+  const state = getState.get(sessionId);
+  const next = reduce(event, state, sessionId);
+  if (!next) return null;
+
+  const timestamp = new Date(event.timestamp).toISOString();
+  const sessionStatus =
+    next.phase === "closed"
+      ? "completed"
+      : ["error", "closed_error"].includes(next.phase)
+        ? "error"
+        : "active";
+  const agentStatus =
+    next.phase === "working" ? "working" : sessionStatus === "active" ? "waiting" : sessionStatus;
+  const reason =
+    { idle: "session_start", blocked: "notification", finished: "stop", interrupt: "interrupted" }[
+      next.phase
+    ] ?? null;
+  const since = reason
+    ? (session?.awaiting_reason === reason ? session.awaiting_input_since : null) || timestamp
+    : null;
+  const ended = sessionStatus === "active" ? null : timestamp;
+  const label = LIFECYCLE_PROVIDERS[event.provider];
+  const name = label + " · " + event.sessionId.slice(0, 12);
+  putSession.run(
+    sessionId,
+    event.provider,
+    name,
+    sessionStatus,
+    event.cwd,
+    timestamp,
+    timestamp,
+    ended,
+    since,
+    reason
+  );
+  putAgent.run(
+    agentId,
+    sessionId,
+    label,
+    agentStatus,
+    next.phase === "working" ? event.tool : null,
+    timestamp,
+    timestamp,
+    ended,
+    since,
+    reason
+  );
+  claimEvent.run(sessionId, receipt);
+  if (next.turn && next.turn !== state?.turn_id) claimEvent.run(sessionId, "turn:" + next.turn);
+  putState.run(sessionId, next.turn, next.phase, event.timestamp, JSON.stringify(next.pending));
+
+  const [eventType, summary] = ACTIONS[event.action];
+  const data = JSON.stringify({
+    provider: event.provider,
+    action: event.action,
+    turn_id: next.turn,
+  });
+  const inserted = stmts.insertEventAt.run(
+    sessionId,
+    agentId,
+    eventType,
+    event.tool,
+    summary,
+    data,
+    timestamp
+  );
+  return {
+    session: stmts.getSession.get(sessionId),
+    agent: stmts.getAgent.get(agentId),
+    sessionCreated: !session,
+    agentCreated: !agent,
+    event: {
+      id: Number(inserted.lastInsertRowid),
+      session_id: sessionId,
+      agent_id: agentId,
+      event_type: eventType,
+      tool_name: event.tool,
+      summary,
+      data,
+      created_at: timestamp,
+    },
+  };
+}
+
+function publishLifecycle(result) {
+  if (!result) return;
+  broadcast(result.sessionCreated ? "session_created" : "session_updated", result.session);
+  broadcast(result.agentCreated ? "agent_created" : "agent_updated", result.agent);
+  broadcast("new_event", result.event);
+}
+
+const ingest = db.transaction(writeLifecycleEvent);
+
+function ingestLifecycle(event) {
+  const result = ingest(event);
+  publishLifecycle(result);
+  return Boolean(result);
+}
+
+module.exports = {
+  ingestLifecycle,
+  normalizeLifecycleEvent,
+  publishLifecycle,
+  storageId,
+  writeLifecycleEvent,
+};

@@ -614,6 +614,8 @@ flowchart LR
 
 ---
 
+Hermes, CodeBuddy IDE / VS Code와 DSH의 실시간 세션, 대기 상태, 이벤트 타임라인을 볼 수 있습니다. **설정 → 표시**에서 **모든 공급자**를 선택하세요. 도구별 설정은 [수명 주기 공급자 연결 안내](./docs/LIFECYCLE_PROVIDERS.md)를 참조하세요.
+
 ## 설정
 
 | 환경 변수 | 기본값 | 목적 |
@@ -630,6 +632,7 @@ flowchart LR
 | `DASHBOARD_SESSION_SYNC_MS` | `30000` | 새로 생기거나 변경된 `~/.claude/projects` 파일을 위한 안전 poll입니다. `fs.watch`는 계속 즉시 작동하며 `0`은 polling만 끕니다. |
 | `DASHBOARD_CURSOR_HOME` | `~/.cursor` | Chat, transcript, backfill, durable snapshot을 위한 Cursor 상태 root입니다. |
 | `DASHBOARD_CURSOR_SYNC_MS` | `5000` | Fingerprint 기반 Cursor 안전 poll입니다. `0`으로 polling을 꺼도 watcher는 계속 작동합니다. |
+| `DASHBOARD_HERMES_EVENT_FILE` | — | 로컬 Hermes 이벤트 로그 경로입니다. `0`으로 설정하면 모니터링을 끕니다. |
 | `DASHBOARD_CODEX_HOME` | `CODEX_HOME` 또는 `~/.codex` | Codex 상태 root입니다. Settings에 override를 저장하면 watching을 다시 설정하고 즉시 스캔합니다. |
 | `DASHBOARD_CODEX_SYNC_MS` | `4000` | Codex rollout 안전 poll입니다. `0`으로 설정해도 Hook과 watcher는 계속 작동합니다. |
 | `DASHBOARD_CODEX_MAX_ATTEMPTS` | `5` | 변경되지 않고 읽을 수 없는 rollout 하나에 대한 시도 횟수이며 첫 시도를 포함합니다. Size나 mtime이 바뀌면 budget이 초기화되고, 모두 소진하면 한 번만 기록합니다. |
