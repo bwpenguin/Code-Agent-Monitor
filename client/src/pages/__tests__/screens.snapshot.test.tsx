@@ -800,6 +800,7 @@ describe("screen snapshots", () => {
       limit: 100,
       include_transient: true,
       include_task_progress: true,
+      monitoring: true,
     });
   });
   it("Kanban board", async () => {

@@ -8,11 +8,12 @@ const fsp = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
-const { db } = require("../db");
+const { db, stmts } = require("../db");
 const Database = require("../compat-sqlite");
 const {
   normalizeLifecycleEvent,
   publishLifecycle,
+  storageId,
   writeLifecycleEvent,
 } = require("./lifecycle-ingest");
 
@@ -20,6 +21,8 @@ const CHUNK_BYTES = 256 * 1024;
 const REPLAY_BYTES = 4 * CHUNK_BYTES;
 const BOUNDARY_BYTES = 64;
 const DEFAULT_WINDOW_MS = 24 * 60 * 60 * 1000;
+const TITLE_REFRESH_MS = 30_000;
+const lastTitleRefresh = new Map();
 
 const getCursor = db.prepare("SELECT * FROM lifecycle_streams WHERE path = ?");
 const setCursor = db.prepare(
@@ -30,6 +33,10 @@ const activeHermes = db.prepare(
   "SELECT s.id FROM sessions s JOIN lifecycle_state ls ON ls.session_id=s.id " +
     "WHERE s.provider='hermes' AND s.source='local' AND s.status='active'"
 );
+const knownHermes = db.prepare(
+  "SELECT id FROM sessions WHERE provider='hermes' AND source='local'"
+);
+const updateHermesTitle = db.prepare("UPDATE sessions SET name = ?, metadata = ? WHERE id = ?");
 const childReceipts = db.prepare(
   "INSERT OR IGNORE INTO lifecycle_hermes_children(session_id) VALUES (?)"
 );
@@ -98,35 +105,80 @@ function openNativeLookups(hermesHome) {
     let native;
     try {
       native = new Database(path.join(folder, "state.db"), { readonly: true, fileMustExist: true });
-      const statement = native.prepare(
-        "SELECT source, parent_session_id AS parent FROM sessions WHERE id = ?"
-      );
+      let statement;
+      try {
+        statement = native.prepare(
+          "SELECT source, parent_session_id AS parent, title FROM sessions WHERE id = ?"
+        );
+      } catch {
+        statement = native.prepare(
+          "SELECT source, parent_session_id AS parent FROM sessions WHERE id = ?"
+        );
+      }
       queries.push({ native, statement });
     } catch {
       native?.close();
     }
   }
-  return {
-    isChild(id) {
-      return queries.some(({ statement }) => {
+  const observations = new Map();
+  function lookup(id) {
+    if (!observations.has(id)) {
+      const observation = { child: false, title: null };
+      for (const { statement } of queries) {
         try {
           const row = statement.get(id);
-          return row?.source === "subagent" || Boolean(row?.parent && row.parent !== id);
+          if (!row) continue;
+          observation.child ||=
+            row.source === "subagent" || Boolean(row.parent && row.parent !== id);
+          observation.title ||= usableTitle(row.title);
         } catch {
-          return false;
+          // A locked profile is optional and will be retried on the next poll.
         }
-      });
-    },
+      }
+      observations.set(id, observation);
+    }
+    return observations.get(id);
+  }
+  return {
+    isChild: (id) => lookup(id).child,
+    title: (id) => lookup(id).title,
     close() {
       for (const { native } of queries) native.close();
     },
   };
 }
 
+function usableTitle(value) {
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, 500) : null;
+}
+
+function nativeId(dashboardId) {
+  return Buffer.from(dashboardId.slice("hermes:".length), "base64url").toString();
+}
+
+function syncHermesTitle(sid, title) {
+  if (!title) return null;
+  const id = storageId({ provider: "hermes", sessionId: sid });
+  const row = stmts.getSession.get(id);
+  if (!row || row.provider !== "hermes" || row.source !== "local" || row.name === title)
+    return null;
+  let metadata = {};
+  try {
+    metadata = JSON.parse(row.metadata || "{}") ?? {};
+  } catch {
+    // Keep title recovery independent of malformed historical metadata.
+  }
+  const fallback = "Hermes · " + sid.slice(0, 12);
+  // Preserve names explicitly edited in this dashboard.
+  if (row.name && row.name !== fallback && row.name !== metadata.hermes_native_title) return null;
+  updateHermesTitle.run(title, JSON.stringify({ ...metadata, hermes_native_title: title }), id);
+  return { session: stmts.getSession.get(id) };
+}
+
 function retireKnownChildren(lookup, timestamp) {
   const retired = [];
   for (const { id } of activeHermes.all()) {
-    const sid = Buffer.from(id.slice("hermes:".length), "base64url").toString();
+    const sid = nativeId(id);
     if (!isKnownChild.get(sid) && !lookup.isChild(sid)) continue;
     childReceipts.run(sid);
     const event = normalizeLifecycleEvent({
@@ -141,7 +193,7 @@ function retireKnownChildren(lookup, timestamp) {
   return retired;
 }
 
-const commit = db.transaction((file, cursor, records, native, startTime) => {
+const commit = db.transaction((file, cursor, records, native, startTime, refreshTitles) => {
   for (const raw of records) {
     const sid = sessionKey(raw?.session_id);
     const child = sessionKey(raw?.child_session_id);
@@ -152,14 +204,30 @@ const commit = db.transaction((file, cursor, records, native, startTime) => {
 
   const results = [];
   for (const raw of records) {
+    const sid = sessionKey(raw?.session_id);
+    if (!sid || isKnownChild.get(sid)) continue;
     const event = normalizeHermes(raw);
-    if (!event || event.timestamp < startTime || isKnownChild.get(event.sessionId)) continue;
-    if (native.isChild(event.sessionId)) {
-      childReceipts.run(event.sessionId);
+    if ((!event && raw.event !== "meta") || (event && event.timestamp < startTime)) continue;
+    if (native.isChild(sid)) {
+      childReceipts.run(sid);
       continue;
     }
-    const changed = writeLifecycleEvent(event);
-    if (changed) results.push(changed);
+    const changed = event ? writeLifecycleEvent(event) : null;
+    const renamed = syncHermesTitle(sid, native.title(sid) || usableTitle(raw.title));
+    if (changed) {
+      if (renamed) changed.session = renamed.session;
+      results.push(changed);
+    } else if (renamed) {
+      results.push(renamed);
+    }
+  }
+  if (refreshTitles) {
+    for (const { id } of knownHermes.all()) {
+      const sid = nativeId(id);
+      if (isKnownChild.get(sid) || native.isChild(sid)) continue;
+      const renamed = syncHermesTitle(sid, native.title(sid));
+      if (renamed) results.push(renamed);
+    }
   }
   if (cursor) setCursor.run(file, cursor.identity, cursor.offset, cursor.boundary);
   return results.concat(retireKnownChildren(native, Date.now()));
@@ -232,7 +300,10 @@ async function pollHermesEvents({
     if (lastNewline >= 0 || buffer.length === CHUNK_BYTES) {
       cursor = { offset, identity, boundary: await boundaryAt(handle, offset) };
     }
-    if (!cursor && !activeHermes.get()) return 0;
+    const refreshKey = JSON.stringify([file, hermesHome]);
+    const checkTime = Date.now();
+    const refreshTitles = checkTime - (lastTitleRefresh.get(refreshKey) || 0) >= TITLE_REFRESH_MS;
+    if (!cursor && !activeHermes.get() && !refreshTitles) return 0;
     const native = openNativeLookups(hermesHome);
     try {
       // A second server sharing the DB may have advanced the same cursor while
@@ -244,7 +315,8 @@ async function pollHermesEvents({
         current?.boundary !== previous?.boundary
       )
         return 0;
-      const results = commit(file, cursor, records, native, startTime);
+      const results = commit(file, cursor, records, native, startTime, refreshTitles);
+      if (refreshTitles) lastTitleRefresh.set(refreshKey, checkTime);
       results.forEach(publishLifecycle);
       return results.length;
     } finally {

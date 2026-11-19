@@ -292,6 +292,7 @@ import { useDataScope } from "../lib/dataScope";
 import { AgentCard } from "../components/AgentCard";
 import { SessionOverview } from "../components/SessionOverview";
 import { TodoProgressPanel } from "../components/TodoProgressPanel";
+import { HideSessionButton } from "../components/HideSessionButton";
 import { ConversationView } from "../components/conversation/ConversationView";
 import { isLifecycleProvider, providerLabel } from "../lib/session-providers";
 import { SessionStatusBadge, AgentStatusBadge, REASON_ICONS } from "../components/StatusBadge";
@@ -917,6 +918,7 @@ export function SessionDetail() {
               reason={sessionAwaitingReason(session)}
               provider={session.provider}
             />
+            <HideSessionButton sessionId={session.id} onHidden={() => navigate("/sessions")} />
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
             <span className="inline-flex items-center gap-1 text-xs text-gray-500 font-mono bg-surface-2 px-2 py-1 rounded">

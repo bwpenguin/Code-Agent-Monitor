@@ -1037,3 +1037,7 @@ For API usage, see [docs/API.md](./API.md).
 `sessions.provider` also accepts `hermes`, `codebuddy`, and `dsh`. A namespaced session key contains the provider and the base64url-encoded native ID. `lifecycle_state` stores the current turn, phase, observed timestamp and pending request IDs. `lifecycle_receipts` stores processed event and previously opened turn keys. Both belong to the session and cascade on deletion. `lifecycle_streams` stores the identity, byte offset and boundary digest of a Hermes event log. `lifecycle_hermes_children` remembers proven child IDs observed in the stream or native state.
 
 One transaction writes state, event receipts, dashboard rows, and the Hermes cursor when applicable. The existing WebSocket messages publish after the transaction commits.
+
+## Hidden monitoring sessions
+
+`hidden_monitor_sessions` stores one cutoff per hidden session. A qualifying event at or after that cutoff clears the row in the same SQLite write. New Cursor transcript activity and recognized Codex hooks can also clear it. Older imports, manual metadata edits, and synthetic liveness exits preserve it. Deleting a session cascades to this marker. `codex_guardian_sessions` separately stores stable markers from Codex's thread source metadata. Monitor lists exclude both tables and history remains accessible.

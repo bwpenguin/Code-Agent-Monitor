@@ -192,6 +192,14 @@ function createOpenApiSpec() {
           description:
             "Comma-separated list of data-source ids to include. The built-in local history is the id `local`; remote SSH machines use their `remote_sources.id`. Omit to include every source. Filters on the `sessions.source` column.",
         },
+        MonitoringQuery: {
+          name: "monitoring",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["1"] },
+          description:
+            "Omit sessions paused with the monitoring hide action and internal Codex Guardian review threads.",
+        },
         ProvidersQuery: {
           name: "providers",
           in: "query",

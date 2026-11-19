@@ -4,8 +4,11 @@
   "subtitleSessions": "Góc nhìn kanban của mọi phiên theo trạng thái",
   "viewToggle": {
     "agents": "Agent",
-    "sessions": "Phiên"
+    "sessions": "Trạng thái phiên"
   },
+  "clearColumn": "Ẩn hết",
+  "clearColumnTitle": "Ẩn tất cả phiên trong cột {{column}} cho đến khi có hoạt động mới",
+  "clearColumnFailed": "Không thể ẩn các phiên trong cột",
   "noAgents": "Chưa có Agent được theo dõi",
   "noAgentsDesc": "Bắt đầu một phiên Agent được theo dõi với hooks đã cài để thấy Agent xuất hiện tại đây.",
   "agentCount_one": "Đã theo dõi {{count}} Agent",

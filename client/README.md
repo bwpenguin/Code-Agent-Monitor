@@ -257,7 +257,7 @@ graph TB
     Layout[Layout.tsx<br/>Sidebar + Outlet]
 
     Dashboard[Dashboard<br/>Monitor tab: stats + agents + events<br/>Health tab: SystemHealthTab]
-    Kanban[KanbanBoard<br/>4-column agent board]
+    Kanban[KanbanBoard<br/>by provider or session status]
     Sessions[Sessions<br/>searchable provider/project table + custom sorting]
     Detail[SessionDetail<br/>agent hierarchy + timeline]
     Feed[ActivityFeed<br/>streaming event log]
@@ -1383,3 +1383,5 @@ Dashboard cost publishes independently of pending or failed activity/count reads
 Settings coalesces bursts of remote completion notifications into a shared full reload. If another completion arrives during that reload, it performs one follow-up; changing scope or leaving the page cancels queued work. Exact-cost and system-info reads publish and report errors in their own sections, so a slow or failed reader cannot block pricing rules or provider-home settings.
 
 For Hermes, CodeBuddy, and DSH, select **All providers** in Display settings. Sessions can filter each provider and their detail views expose lifecycle events under Timeline. See [Lifecycle provider setup](../docs/LIFECYCLE_PROVIDERS.md).
+
+**Monitoring visibility.** The close button hides a session from Dashboard, Kanban, and Sessions until it receives new activity. Each column header has a Clear button that hides the whole column, including cards beyond the first page. The agent view groups session cards by provider. The session view groups the same cards by lifecycle status. Codex Guardian review threads are omitted from monitoring, and Hermes cards use native titles when available.

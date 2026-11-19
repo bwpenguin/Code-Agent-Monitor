@@ -206,6 +206,40 @@ db.exec(`
     FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE SET NULL
   );
 
+  CREATE TABLE IF NOT EXISTS codex_guardian_sessions (
+    session_id TEXT NOT NULL PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS hidden_monitor_sessions (
+    session_id TEXT NOT NULL PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    hidden_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+
+  -- A new observation can reopen monitoring. Preserve the cutoff when
+  -- replaying older history or when maintenance synthesizes a session exit.
+  CREATE TRIGGER IF NOT EXISTS reveal_monitor_session_on_event
+  AFTER INSERT ON events
+  WHEN NEW.event_type IN (
+    'SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse',
+    'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop',
+    'SubagentStart', 'SubagentStop', 'PreCompact', 'PostCompact', 'TaskCreated', 'TaskCompleted',
+    'cursor_user_message', 'tool_use', 'tool_result', 'RemoteToolEvent', 'RemoteTurn',
+    'codex_user_message', 'codex_task_started', 'codex_task_complete', 'codex_turn_aborted',
+    'codex_tool_call', 'codex_exec_command_end', 'codex_mcp_tool_call_end',
+    'codex_web_search_end', 'codex_context_compacted', 'codex_error'
+  ) OR (
+    NEW.event_type IN ('Interrupted', 'APIError') AND
+    CASE WHEN json_valid(NEW.data) THEN json_extract(NEW.data, '$.action') END IN ('interrupt', 'error')
+  )
+  BEGIN
+    DELETE FROM hidden_monitor_sessions
+     WHERE session_id = NEW.session_id
+       AND julianday(NEW.created_at) >= julianday(hidden_at)
+       AND COALESCE(
+         CASE WHEN json_valid(NEW.data) THEN json_extract(NEW.data, '$.source') END, ''
+       ) <> 'liveness-probe';
+  END;
+
   CREATE TABLE IF NOT EXISTS lifecycle_state (
     session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
     turn_id TEXT,
@@ -1855,6 +1889,20 @@ try {
 
 const stmts = {
   getSession: db.prepare("SELECT * FROM sessions WHERE id = ?"),
+  markCodexGuardianSession: db.prepare(
+    "INSERT OR IGNORE INTO codex_guardian_sessions(session_id) VALUES (?)"
+  ),
+  isMonitorSessionHidden: db.prepare(
+    "SELECT 1 FROM hidden_monitor_sessions WHERE session_id = ?1 " +
+      "UNION ALL SELECT 1 FROM codex_guardian_sessions WHERE session_id = ?1 LIMIT 1"
+  ),
+  hideMonitoredSession: db.prepare(
+    "INSERT INTO hidden_monitor_sessions(session_id) VALUES (?) " +
+      "ON CONFLICT(session_id) DO UPDATE SET hidden_at=excluded.hidden_at"
+  ),
+  revealMonitoredSession: db.prepare(
+    "DELETE FROM hidden_monitor_sessions WHERE session_id = ? AND julianday(?) >= julianday(hidden_at)"
+  ),
   listSessions: db.prepare(
     `SELECT s.*, COUNT(a.id) as agent_count, ${LAST_ACTIVITY_SQL} as last_activity,
             ${CARD_PROMPT_PREVIEW_SQL} AS prompt_preview

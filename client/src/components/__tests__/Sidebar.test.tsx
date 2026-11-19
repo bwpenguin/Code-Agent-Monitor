@@ -220,9 +220,11 @@ describe("Sidebar", () => {
     expect(screen.getByText("Agent Dashboard")).toBeInTheDocument();
   });
 
-  it("should render the subtitle", () => {
+  it("shows a single brand heading", async () => {
+    await i18n.changeLanguage("zh");
     renderSidebar(true);
-    expect(screen.getByText("Claude Code Monitor")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Agent 仪表盘" })).toBeInTheDocument();
+    expect(screen.queryByText("Claude Code 监控")).not.toBeInTheDocument();
   });
 
   it("should render all navigation links", () => {

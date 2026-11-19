@@ -63,6 +63,7 @@ const VALUE_FLAGS = new Set([
 ]);
 
 let sessionsById = new Map();
+const hiddenProcessCards = new Set();
 let matchedSessionIds = new Set();
 // Process/thread pairs already handed a resume hint by an earlier probe tick.
 // A replacement process may reopen the same durable session id and must create
@@ -409,6 +410,9 @@ function reconcileCodexProcessOverlay(processes, durableSessions, now = new Date
       awaiting_reason: null,
     }));
   sessionsById = desired;
+  for (const id of hiddenProcessCards) {
+    if (!desired.has(id)) hiddenProcessCards.delete(id);
+  }
   matchedSessionIds = matchedDurableIds;
   return { added, removed };
 }
@@ -503,7 +507,16 @@ function visibleCodexProcessSessions(durableSessions = []) {
 }
 
 function getCodexProcessSessions(durableSessions = []) {
-  return visibleCodexProcessSessions(durableSessions).map((session) => ({ ...session }));
+  return visibleCodexProcessSessions(durableSessions)
+    .filter((session) => !hiddenProcessCards.has(session.id))
+    .map((session) => ({ ...session }));
+}
+
+/** A process-only card is hidden until it disappears or exposes a durable session ID. */
+function hideCodexProcessCards(durableSessions) {
+  const ids = getCodexProcessSessions(durableSessions).map((session) => session.id);
+  for (const id of ids) hiddenProcessCards.add(id);
+  return ids;
 }
 
 function getCodexProcessAgents(durableSessions = []) {
@@ -560,6 +573,7 @@ function startCodexProcessOverlay({ broadcast, intervalMs = 1_000 } = {}) {
 
 function resetCodexProcessOverlayForTests() {
   sessionsById = new Map();
+  hiddenProcessCards.clear();
   matchedSessionIds = new Set();
   resumeHintedProcessKeys = new Set();
 }
@@ -568,6 +582,7 @@ module.exports = {
   collapseCodexProcessTree,
   getCodexProcessAgents,
   getCodexProcessSessions,
+  hideCodexProcessCards,
   isInteractiveCodexCommand,
   processInfosFromLsof,
   probeInteractiveCodexProcesses,

@@ -4,6 +4,7 @@
  */
 
 const { Router } = require("express");
+const { monitoredSessionClause } = require("../lib/monitor-sessions");
 const { stmts, db } = require("../db");
 const { broadcast } = require("../websocket");
 const { attachAgentCosts } = require("./pricing");
@@ -34,13 +35,17 @@ router.get("/", (req, res) => {
   const sources = parseSources(req);
   const providers = parseProviders(req);
 
+  const monitoring = req.query.monitoring === "1";
   let rows;
-  if (session_id || sources || providers) {
+  if (session_id || sources || providers || monitoring) {
     // Agents carry only session_id, so source/provider scope composes via the
     // owning session. This also prevents direct session_id requests bypassing
     // a selected provider.
     const clauses = [];
     const params = [];
+    if (monitoring) {
+      clauses.push(monitoredSessionClause("a.session_id"));
+    }
     if (session_id) {
       clauses.push("a.session_id = ?");
       params.push(session_id);

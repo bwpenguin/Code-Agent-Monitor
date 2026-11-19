@@ -2058,3 +2058,9 @@ For interactive API exploration with live request/response examples, see the bui
 When a hook token is configured, send it as `X-CCAM-Hook-Token`. A valid request returns `{ "ok": true, "applied": true }` if the transaction changed status or added an event. Duplicate, stale, or inapplicable events return `applied: false`. Invalid events return HTTP 400 and invalid hook credentials return HTTP 401.
 
 Both the plural `providers` filter and the exact `provider` Sessions filter accept the three provider IDs. Use the returned dashboard session ID in detail requests. See the [setup guide](./LIFECYCLE_PROVIDERS.md).
+
+## Monitoring visibility
+
+`POST /api/sessions/{id}/hide` hides a session from the monitoring views until new activity arrives. The returned session and the `session_updated` frame include `monitor_hidden: true`. Pass `monitoring=1` to session, agent, and event lists to omit hidden sessions. This filter also excludes Codex Guardian review threads identified by their structured source. Direct history and detail requests retain access.
+
+`POST /api/sessions/hide` accepts exactly one of `{ "provider": "hermes" }` or `{ "status": "waiting" }` plus the usual `sources` and `providers` query filters. The server applies the selection across the entire column irrespective of UI pagination and returns `{ "hidden_ids": [...] }`. When there is a change, it broadcasts `monitoring.updated` with `hidden_count` so monitoring tabs can reload.

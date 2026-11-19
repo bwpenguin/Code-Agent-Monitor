@@ -1302,14 +1302,20 @@ export function Dashboard() {
         try {
           const requests = [
             api.stats.get(),
-            api.agents.list({ status: "working", limit: 20 }),
-            api.agents.list({ status: "waiting", limit: 20, include_transient: true }),
-            api.events.list({ limit: 30 }),
+            api.agents.list({ status: "working", limit: 20, monitoring: true }),
+            api.agents.list({
+              status: "waiting",
+              limit: 20,
+              include_transient: true,
+              monitoring: true,
+            }),
+            api.events.list({ limit: 30, monitoring: true }),
             api.sessions.list({
               status: "active",
               limit: 100,
               include_transient: true,
               include_task_progress: true,
+              monitoring: true,
             }),
           ] as const;
           const [statsRes, workingRes, waitingRes, eventsRes, sessionsRes] =
@@ -1329,7 +1335,9 @@ export function Dashboard() {
             ...new Set(active.filter((a) => a.type === "main").map((a) => a.session_id)),
           ];
           const subagentResults = await Promise.all(
-            activeSessionIds.map((sid) => api.agents.list({ session_id: sid, limit: 100 }))
+            activeSessionIds.map((sid) =>
+              api.agents.list({ session_id: sid, limit: 100, monitoring: true })
+            )
           );
           const subs = subagentResults
             .flatMap((r) => r.agents)
@@ -1439,15 +1447,22 @@ export function Dashboard() {
         msg.type === "agent_updated" ||
         msg.type === "session_created" ||
         msg.type === "session_updated" ||
+        msg.type === "monitoring.updated" ||
         isRemoteDataRefreshMessage(msg)
       ) {
         scheduleLoad(isRemoteDataRefreshMessage(msg));
       }
+      if (msg.type === "session_updated") {
+        const session = msg.data as Session;
+        if (session.monitor_hidden) {
+          setActiveAgents((prev) => prev.filter((agent) => agent.session_id !== session.id));
+          setRecentEvents((prev) => prev.filter((event) => event.session_id !== session.id));
+        }
+      }
       if (msg.type === "new_event") {
         const newEvent = msg.data as DashboardEvent;
-        if (newEvent.tool_name === "update_plan") {
-          scheduleLoad();
-        }
+        if (newEvent.monitor_hidden) return;
+        scheduleLoad();
         setRecentEvents((prev) => {
           // Deduplicate by event ID to prevent WS + polling race condition
           if (newEvent.id && prev.some((e) => e.id === newEvent.id)) return prev;
@@ -1717,6 +1732,7 @@ export function Dashboard() {
                               <AgentCard
                                 agent={agent}
                                 session={sessionsById.get(agent.session_id)}
+                                showHideSession
                                 // Card click always navigates (AgentCard's
                                 // default → session details), whether or not it
                                 // has children. Expand/collapse is handled solely
@@ -1789,6 +1805,7 @@ export function Dashboard() {
                               <AgentCard
                                 agent={agent}
                                 session={sessionsById.get(agent.session_id)}
+                                showHideSession
                               />
                             </div>
                           ))}

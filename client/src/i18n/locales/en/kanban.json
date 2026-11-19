@@ -3,9 +3,12 @@
   "subtitle": "Kanban view of all agents by status",
   "subtitleSessions": "Kanban view of all sessions by status",
   "viewToggle": {
-    "agents": "Agents",
-    "sessions": "Sessions"
+    "agents": "Agent",
+    "sessions": "Session status"
   },
+  "clearColumn": "Clear",
+  "clearColumnTitle": "Clear all sessions in {{column}} until new activity",
+  "clearColumnFailed": "Could not clear the column",
   "noAgents": "No agents tracked yet",
   "noAgentsDesc": "Start a monitored agent session with hooks installed to see agents appear here.",
   "agentCount_one": "{{count}} agent tracked",

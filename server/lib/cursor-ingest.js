@@ -771,7 +771,11 @@ function enrichCursorSession(dbModule, transcriptPath, options = {}) {
     createdAt,
     updatedAt
   );
-  changed = promptEvents.length > 0 || changed;
+  const transcriptRevealed =
+    transcriptMtimeMs > 0 &&
+    stmts.revealMonitoredSession.run(sessionId, new Date(transcriptMtimeMs).toISOString()).changes >
+      0;
+  changed = promptEvents.length > 0 || transcriptRevealed || changed;
   const preview = promptPreview(prompts);
   if (preview) {
     const previewUpdate = stmts.updateSessionCardPromptPreview.run(preview, sessionId, preview);

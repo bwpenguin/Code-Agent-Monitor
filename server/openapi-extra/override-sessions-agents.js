@@ -170,6 +170,7 @@ const paths = {
         "Returns a paginated list of durable sessions, newest real activity first, each enriched with agent count, durable last activity, prompt preview, and calculated cost. Set `include_task_progress=true` to attach a nullable owner-aware `todo_summary` derived from Claude Task*/TodoWrite or Codex update_plan state for the latest top-level work item, with up to five preview items. A new Claude human turn or Codex task with no tracker clears older state; a completed or aborted turn drops unfinished tracker state while retaining fully completed history. Task progress is computed for at most the first 100 returned rows, and each transcript is read incrementally after a first 32 MiB scan, retaining state from its newest 32 MiB. The opt-in keeps high-volume Dashboard/Kanban calls from parsing transcripts. The persisted `status`, `q`, and repeatable `cwd` filters compose. `total` remains independent of `limit`/`offset`.",
       operationId: "listSessions",
       parameters: [
+        { $ref: "#/components/parameters/MonitoringQuery" },
         { $ref: "#/components/parameters/SessionStatusQuery", example: "active" },
         {
           name: "q",
@@ -315,6 +316,106 @@ const paths = {
             },
           },
         },
+      },
+    },
+  },
+  "/api/sessions/hide": {
+    post: {
+      tags: ["Sessions"],
+      operationId: "hideKanbanColumn",
+      summary: "Hide all sessions in one Kanban column",
+      description:
+        "Hides the entire provider or status column in the requested data scope until sessions receive new activity.",
+      parameters: [
+        { $ref: "#/components/parameters/SourcesQuery" },
+        { $ref: "#/components/parameters/ProvidersQuery" },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              oneOf: [
+                {
+                  type: "object",
+                  required: ["provider"],
+                  additionalProperties: false,
+                  properties: {
+                    provider: {
+                      type: "string",
+                      enum: ["claude", "cursor", "codex", "hermes", "codebuddy", "dsh"],
+                    },
+                  },
+                },
+                {
+                  type: "object",
+                  required: ["status"],
+                  additionalProperties: false,
+                  properties: {
+                    status: {
+                      type: "string",
+                      enum: ["active", "waiting", "completed", "error", "abandoned"],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "IDs of the sessions hidden by this request.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["hidden_ids"],
+                properties: { hidden_ids: { type: "array", items: { type: "string" } } },
+              },
+            },
+          },
+        },
+        400: { description: "Expected one valid provider or session status." },
+      },
+    },
+  },
+  "/api/sessions/{id}/hide": {
+    post: {
+      tags: ["Sessions"],
+      operationId: "hideSessionFromMonitoring",
+      summary: "Hide a session until new activity arrives",
+      description:
+        "Temporarily hides a session from the monitoring views while retaining its data and history.",
+      parameters: [
+        { $ref: "#/components/parameters/SessionIdPath" },
+        { $ref: "#/components/parameters/SourcesQuery" },
+        { $ref: "#/components/parameters/ProvidersQuery" },
+      ],
+      responses: {
+        200: {
+          description: "Session hidden from monitoring.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["session"],
+                properties: {
+                  session: {
+                    allOf: [
+                      { $ref: "#/components/schemas/Session" },
+                      {
+                        type: "object",
+                        properties: { monitor_hidden: { type: "boolean", enum: [true] } },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+        404: { description: "Session unavailable in the current data scope." },
       },
     },
   },
@@ -742,6 +843,7 @@ const paths = {
         "Returns durable agents, most recent first. Filters are applied with precedence rather than composition: when `session_id` is supplied it wins and returns every agent for that session (ignoring `status` and pagination); otherwise a `status` filter returns paginated agents in that lifecycle state; otherwise all agents are returned paginated. `limit` defaults to 10000 when not a positive integer. The optional `include_transient=true` dashboard overlay prepends local pre-identity Codex main-agent cards only to the first `status=waiting` page without a `session_id`; those cards are never persisted, priced, or included in analytics/history. Read-only, no side effects. Each agent's `metadata` is returned as a raw JSON-encoded string, not a parsed object.",
       operationId: "listAgents",
       parameters: [
+        { $ref: "#/components/parameters/MonitoringQuery" },
         { $ref: "#/components/parameters/AgentStatusQuery", example: "working" },
         {
           $ref: "#/components/parameters/SessionFilterQuery",

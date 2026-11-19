@@ -230,3 +230,201 @@ test("DSH bridge emits only metadata and closes an idle session after finishing 
   assert.deepEqual(applied, ["start", "wait", "resume", "wait", "resume", "finish", "close"]);
   assert.equal(session("dsh", "bridge").status, "completed");
 });
+
+test("monitoring hides a session until new activity without removing its history", async () => {
+  const action = (phase, fields = {}) => ({
+    provider: "dsh",
+    session_id: "visibility",
+    turn_id: "1",
+    action: phase,
+    timestamp_ms: Date.now() - 1000,
+    ...fields,
+  });
+  assert.equal(await ingest(action("start")), true);
+  const sid = id("dsh", "visibility");
+  const get = (route) => fetch(origin + route).then((res) => res.json());
+  const hide = await fetch(origin + "/api/sessions/" + sid + "/hide", { method: "POST" });
+  assert.equal(hide.status, 200);
+  assert.equal((await hide.json()).session.monitor_hidden, true);
+  assert.equal(session("dsh", "visibility").status, "active");
+
+  function applyHistorical(type, timestamp, data) {
+    stmts.insertEventAt.run(sid, sid + ":main", type, null, type, JSON.stringify(data), timestamp);
+  }
+  applyHistorical("UserPromptSubmit", new Date(Date.now() - 3_600_000).toISOString(), {});
+  applyHistorical("SessionEnd", new Date().toISOString(), { source: "liveness-probe" });
+  stmts.updateSession.run("Renamed while hidden", null, null, null, sid);
+  assert.equal(
+    (await get("/api/sessions?monitoring=1")).sessions.some((item) => item.id === sid),
+    false
+  );
+  assert.equal((await get("/api/agents?monitoring=1&session_id=" + sid)).agents.length, 0);
+  assert.equal((await get("/api/events?monitoring=1&session_id=" + sid)).total, 0);
+  assert.equal((await get("/api/events?session_id=" + sid)).total, 3);
+
+  assert.equal(
+    await ingest(action("wait", { request_id: "permission", timestamp_ms: Date.now() })),
+    true
+  );
+  const visible = (await get("/api/sessions?monitoring=1")).sessions.find(
+    (item) => item.id === sid
+  );
+  assert.equal(visible.awaiting_reason, "notification");
+  assert.equal(visible.name, "Renamed while hidden");
+  assert.equal((await get("/api/agents?monitoring=1&session_id=" + sid)).agents.length, 1);
+  assert.equal((await get("/api/events?monitoring=1&session_id=" + sid)).total, 4);
+});
+
+test("clears the visible scope of an entire provider or status column", async () => {
+  const create = (provider, sessionId, action = "start", extra = {}) =>
+    ingest({
+      provider,
+      session_id: sessionId,
+      action,
+      turn_id: "column-1",
+      timestamp_ms: tick(),
+      ...extra,
+    });
+
+  assert.equal(await create("dsh", "column-working"), true);
+  assert.equal(await create("dsh", "column-waiting"), true);
+  assert.equal(await create("dsh", "column-waiting", "wait", { request_id: "approval" }), true);
+  assert.equal(await create("dsh", "column-remote"), true);
+  assert.equal(await create("codebuddy", "column-ide"), true);
+  const working = id("dsh", "column-working");
+  const waiting = id("dsh", "column-waiting");
+  const remote = id("dsh", "column-remote");
+  const ide = id("codebuddy", "column-ide");
+  db.prepare("UPDATE sessions SET source = 'remote-column' WHERE id = ?").run(remote);
+
+  const clear = (filter, query = "") =>
+    fetch(origin + "/api/sessions/hide" + query, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(filter),
+    });
+  assert.equal((await clear({})).status, 400);
+  assert.equal((await clear({ status: "active" }, "?providers=invalid")).status, 400);
+  assert.equal((await clear({ status: "active", provider: "dsh" })).status, 400);
+  const localDsh = "?sources=local&providers=dsh";
+  const activeIds = (await (await clear({ status: "active" }, localDsh)).json()).hidden_ids;
+  assert.ok(activeIds.includes(working));
+  assert.ok(!activeIds.includes(waiting));
+  assert.ok(!activeIds.includes(remote));
+  assert.ok(!activeIds.includes(ide));
+  const waitingIds = (await (await clear({ status: "waiting" }, localDsh)).json()).hidden_ids;
+  assert.ok(waitingIds.includes(waiting));
+  assert.ok(!waitingIds.includes(working));
+
+  const providerIds = (await (await clear({ provider: "codebuddy" })).json()).hidden_ids;
+  assert.ok(providerIds.includes(ide));
+  assert.ok(!providerIds.includes(remote));
+
+  assert.equal(await create("dsh", "column-working", "finish", { timestamp_ms: Date.now() }), true);
+  assert.equal(stmts.isMonitorSessionHidden.get(working), undefined);
+  assert.ok(stmts.isMonitorSessionHidden.get(waiting));
+  assert.equal(stmts.getSession.get(working).status, "active");
+});
+
+test("hides only structured Codex Guardian reviews from live monitoring and preserves the history", async () => {
+  const { randomUUID } = require("node:crypto");
+  const guardian = randomUUID();
+  const user = randomUUID();
+  const oldReview = randomUUID();
+  const {
+    ingestCodexTranscript,
+    ingestCodexHook,
+    syncCodexStateSessions,
+  } = require("../lib/codex-ingest");
+  const guardPath = path.join(root, "rollout-2026-11-19T09-00-00-" + guardian + ".jsonl");
+  writeFileSync(
+    guardPath,
+    JSON.stringify({
+      type: "session_meta",
+      payload: {
+        id: guardian,
+        timestamp: new Date(tick()).toISOString(),
+        thread_source: "guardian_review",
+        source: { subagent: { other: "guardian" } },
+      },
+    }) +
+      "\n" +
+      JSON.stringify({
+        type: "event_msg",
+        timestamp: new Date(tick()).toISOString(),
+        payload: { type: "task_started" },
+      }) +
+      "\n"
+  );
+  assert.equal(ingestCodexTranscript(guardPath, { root }).session.id, guardian);
+  for (const sessionId of [user, oldReview]) {
+    assert.equal(
+      ingestCodexHook(null, "SessionStart", { session_id: sessionId }).session.id,
+      sessionId
+    );
+  }
+  stmts.updateSessionName.run("Guardian review notes", user, "Guardian review notes");
+  const native = new DatabaseSync(path.join(root, "state_5.sqlite"));
+  native.exec(
+    "CREATE TABLE threads (id TEXT, rollout_path TEXT, created_at INTEGER, cwd TEXT, model TEXT, model_provider TEXT, cli_version TEXT, archived INTEGER, source TEXT, thread_source TEXT)"
+  );
+  native
+    .prepare(
+      "INSERT INTO threads(id, created_at, archived, source, thread_source) VALUES (?, ?, 0, ?, ?)"
+    )
+    .run(oldReview, 0, JSON.stringify({ subagent: { other: "guardian" } }), null);
+  native.close();
+  const previousHome = process.env.DASHBOARD_CODEX_HOME;
+  process.env.DASHBOARD_CODEX_HOME = root;
+  try {
+    assert.ok(syncCodexStateSessions().some((result) => result.session.id === oldReview));
+  } finally {
+    if (previousHome === undefined) delete process.env.DASHBOARD_CODEX_HOME;
+    else process.env.DASHBOARD_CODEX_HOME = previousHome;
+  }
+
+  ingestCodexHook(null, "UserPromptSubmit", { session_id: guardian, prompt: "review fixture" });
+  const get = (route) => fetch(origin + route).then((response) => response.json());
+  const { sessions } = await get("/api/sessions?monitoring=1&provider=codex");
+  const monitorIds = sessions.map((session) => session.id);
+  assert.ok(monitorIds.includes(user));
+  assert.ok(!monitorIds.includes(guardian));
+  assert.ok(!monitorIds.includes(oldReview));
+  assert.equal((await get("/api/agents?monitoring=1&session_id=" + guardian)).agents.length, 0);
+  assert.equal((await get("/api/events?monitoring=1&session_id=" + guardian)).total, 0);
+  assert.equal((await get("/api/sessions/" + guardian)).session.id, guardian);
+  assert.ok((await get("/api/events?session_id=" + guardian)).total > 0);
+});
+
+test("syncs Hermes titles from SQLite or legacy metadata without reopening or overwriting manual names", async () => {
+  const home = mkdtempSync(path.join(root, "hermes-title-"));
+  const file = path.join(home, "hermes.jsonl");
+  const native = new DatabaseSync(path.join(home, "state.db"));
+  native.exec(
+    "CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, title TEXT)"
+  );
+  native.exec("INSERT INTO sessions VALUES ('native-title', 'cli', NULL, 'Hermes native title')");
+  native.close();
+  const line = (key, kind, extra = {}) =>
+    JSON.stringify({ event: kind, session_id: key, ts: tick() / 1000, ...extra }) + "\n";
+  writeFileSync(file, line("native-title", "start") + line("legacy-title", "start"));
+  const poll = () => pollHermesEvents({ file, hermesHome: home, startTime: 0 });
+  assert.equal(await poll(), 2);
+  assert.equal(session("hermes", "native-title").name, "Hermes native title");
+
+  const legacy = session("hermes", "legacy-title");
+  stmts.hideMonitoredSession.run(legacy.id);
+  appendFileSync(file, line("legacy-title", "meta", { title: "Title from bridge", ts: 1 }));
+  assert.equal(await poll(), 1);
+  const renamed = session("hermes", "legacy-title");
+  assert.equal(renamed.name, "Title from bridge");
+  assert.equal(renamed.updated_at, legacy.updated_at);
+  assert.equal(renamed.status, legacy.status);
+  assert.ok(stmts.isMonitorSessionHidden.get(legacy.id));
+  assert.equal(stmts.listEventsBySession.all(legacy.id).length, 1);
+
+  stmts.updateSession.run("My local name", null, null, null, legacy.id);
+  appendFileSync(file, line("legacy-title", "meta", { title: "Changed native title" }));
+  assert.equal(await poll(), 0);
+  assert.equal(session("hermes", "legacy-title").name, "My local name");
+});

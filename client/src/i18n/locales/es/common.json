@@ -33,6 +33,8 @@
   "edit": "Editar",
   "delete": "Eliminar",
   "actions": "Acciones",
+  "hideSessionMonitoring": "Ocultar la sesión hasta que haya nueva actividad",
+  "hideSessionMonitoringFailed": "No se pudo ocultar la sesión",
   "close": "Cerrar",
   "unexpectedError": "Error inesperado",
   "depth": "Profundidad",

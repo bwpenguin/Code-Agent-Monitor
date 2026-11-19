@@ -1062,6 +1062,8 @@ export type EffectiveSessionStatus = SessionStatus | typeof AWAITING_STATUS;
  * `awaiting_input_since` overlay used to render the "Waiting" badge.
  */
 export interface Session {
+  /** Set on the visibility update emitted when monitoring is paused. */
+  monitor_hidden?: boolean;
   /** Session UUID, taken from the source CLI's session record.
    *  Primary key (`sessions.id`); also the foreign key that `Agent`/
    *  `DashboardEvent` rows join on. Example: `"9f2c1e7a-...-b3"`. */
@@ -1445,6 +1447,8 @@ export function agentAwaitingReason(agent: Agent | undefined | null): AwaitingRe
  * are the fundamental facts everything downstream counts and groups by.
  */
 export interface DashboardEvent {
+  /** Set on live frames for historical or maintenance events while hidden. */
+  monitor_hidden?: boolean;
   /** Autoincrement primary key (also the WS/pagination cursor). Maps to
    *  `events.id`. Monotonic, so `id > cursor` pages forward reliably. */
   id: number;
@@ -2313,7 +2317,7 @@ export interface WSMessage {
    *  → CcConfigChangedPayload;
    *  alert_triggered/alert_updated → AlertEvent; workflow_upserted → WorkflowRun;
    *  remote_source.status → RemoteSourceStatusPayload;
-   *  remote_data.updated → RemoteDataUpdatedPayload. */
+   *  remote_data.updated → RemoteDataUpdatedPayload, monitoring.updated → hidden count. */
   type:
     | "session_created"
     | "session_updated"
@@ -2331,7 +2335,8 @@ export interface WSMessage {
     | "alert_updated"
     | "workflow_upserted"
     | "remote_source.status"
-    | "remote_data.updated";
+    | "remote_data.updated"
+    | "monitoring.updated";
   /** The message body, whose concrete shape is selected by `type` above. */
   data:
     | Session
@@ -2346,7 +2351,8 @@ export interface WSMessage {
     | AlertEvent
     | WorkflowRun
     | RemoteSourceStatusPayload
-    | RemoteDataUpdatedPayload;
+    | RemoteDataUpdatedPayload
+    | { hidden_count: number };
   /** ISO timestamp the server broadcast this message (not necessarily the
    *  same instant the underlying event occurred). */
   timestamp: string;

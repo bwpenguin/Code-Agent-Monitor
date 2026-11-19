@@ -10,6 +10,7 @@
  */
 
 const { Router } = require("express");
+const { monitoredSessionClause } = require("../lib/monitor-sessions");
 const { db, readEventPageQuery } = require("../db");
 const { parseSources, sourceColumnClause } = require("../lib/source-filter");
 const { parseProviders, providerColumnClause } = require("../lib/provider-filter");
@@ -58,6 +59,9 @@ function buildWhere(filters) {
   if (filters.tool_name) inClause("tool_name", filters.tool_name);
   if (filters.agent_id) inClause("agent_id", filters.agent_id);
   if (filters.session_id) inClause("session_id", filters.session_id);
+  if (filters.monitoring) {
+    clauses.push(monitoredSessionClause("session_id"));
+  }
 
   if (filters.q) {
     clauses.push("(summary LIKE ? OR tool_name LIKE ? OR data LIKE ?)");
@@ -106,6 +110,7 @@ router.get("/", async (req, res, next) => {
       to: parseDate(req.query.to),
       sources: parseSources(req),
       providers: parseProviders(req),
+      monitoring: req.query.monitoring === "1",
     };
     if (filters.session_id) {
       filters.session_id = [

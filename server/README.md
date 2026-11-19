@@ -1836,3 +1836,5 @@ Remote retries preserve `last_error` and the status-message `error` field while 
 The built-in SQLite adapter isolates nested transaction callbacks with savepoints, so a failed session import rolls back without aborting the surrounding batch. API reader failures retain their HTTP status and use a structured JSON error without SQL details or a stack. Changing connection settings or disabling a syncing source resets its obsolete live status while preserving the last successful receipt.
 
 See [Lifecycle provider setup](../docs/LIFECYCLE_PROVIDERS.md) for the Hermes tailer and the CodeBuddy and DSH hook senders.
+
+`POST /api/sessions/{id}/hide` pauses visibility until new provider activity. `POST /api/sessions/hide` hides all sessions in one provider or status column within the requested data scope. `GET /api/sessions`, `GET /api/agents`, and `GET /api/events` omit hidden sessions and Codex Guardian review threads when called with `monitoring=1`.

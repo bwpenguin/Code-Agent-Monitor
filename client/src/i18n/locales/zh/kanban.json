@@ -4,8 +4,11 @@
   "subtitleSessions": "按状态排列的会话看板视图",
   "viewToggle": {
     "agents": "Agent",
-    "sessions": "会话"
+    "sessions": "会话状态"
   },
+  "clearColumn": "清除",
+  "clearColumnTitle": "清除「{{column}}」列中的所有会话，有新活动时恢复显示",
+  "clearColumnFailed": "无法清除本列会话",
   "noAgents": "暂无追踪的 Agent",
   "noAgentsDesc": "启动已安装 hooks 的受监控 Agent 会话即可在此查看 Agent。",
   "agentCount_one": "已追踪 {{count}} 个 Agent",

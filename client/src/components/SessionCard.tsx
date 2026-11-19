@@ -187,6 +187,7 @@
  * ----------------------------------------------------------------------------- */
 
 import { useTranslation } from "react-i18next";
+import { HideSessionButton } from "./HideSessionButton";
 import { useNavigate } from "react-router";
 import { FolderOpen, Bot, Clock, Coins, Cpu } from "lucide-react";
 import { SessionStatusBadge } from "./StatusBadge";
@@ -207,6 +208,7 @@ interface SessionCardProps {
   /** `dot` shrinks the status badge to its colored dot where the layout
    *  already shows the status (Kanban columns). Defaults to the full badge. */
   statusDisplay?: "badge" | "dot";
+  onHidden?: () => void;
 }
 
 /**
@@ -264,7 +266,12 @@ function promptPreviewLines(value: string | null | undefined): string[] {
  * tooltip), the latest prompt lines, and session details such as cost. Clicking opens the session,
  * except for transient Codex placeholders, which have no page yet.
  */
-export function SessionCard({ session, onClick, statusDisplay = "badge" }: SessionCardProps) {
+export function SessionCard({
+  session,
+  onClick,
+  statusDisplay = "badge",
+  onHidden,
+}: SessionCardProps) {
   const navigate = useNavigate();
   const { t } = useTranslation("kanban");
   const isActive = session.status === "active";
@@ -328,13 +335,16 @@ export function SessionCard({ session, onClick, statusDisplay = "badge" }: Sessi
         </div>
         {/* compact: cards are narrow — inline reason chip would squeeze the
             title, so the reason stays hover-tooltip-only here. */}
-        <SessionStatusBadge
-          status={status}
-          reason={sessionAwaitingReason(session)}
-          provider={session.provider}
-          compact
-          variant={statusDisplay}
-        />
+        <div className="flex shrink-0 items-center gap-1">
+          <SessionStatusBadge
+            status={status}
+            reason={sessionAwaitingReason(session)}
+            provider={session.provider}
+            compact
+            variant={statusDisplay}
+          />
+          {!isTransient && <HideSessionButton sessionId={session.id} onHidden={onHidden} />}
+        </div>
       </div>
 
       {promptPreviewLinesForCard.length > 0 && (

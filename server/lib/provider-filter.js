@@ -11,6 +11,10 @@ const { LIFECYCLE_PROVIDERS } = require("./lifecycle-providers");
 
 const VALID_PROVIDERS = new Set(["claude", "cursor", "codex", ...Object.keys(LIFECYCLE_PROVIDERS)]);
 
+function isSessionProvider(value) {
+  return VALID_PROVIDERS.has(value);
+}
+
 /** Parse `?providers=claude,codex`; absent means every provider. */
 function parseProviders(req) {
   const raw = req.query ? req.query.providers : undefined;
@@ -58,6 +62,7 @@ function sessionIdInProvidersClause(providers, sessionIdCol) {
 
 module.exports = {
   parseProviders,
+  isSessionProvider,
   parseExactProvider,
   providerColumnClause,
   sessionIdInProvidersClause,

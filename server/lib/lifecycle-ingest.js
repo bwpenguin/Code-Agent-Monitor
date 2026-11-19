@@ -253,8 +253,9 @@ function writeLifecycleEvent(event) {
 function publishLifecycle(result) {
   if (!result) return;
   broadcast(result.sessionCreated ? "session_created" : "session_updated", result.session);
-  broadcast(result.agentCreated ? "agent_created" : "agent_updated", result.agent);
-  broadcast("new_event", result.event);
+  if (result.agent)
+    broadcast(result.agentCreated ? "agent_created" : "agent_updated", result.agent);
+  if (result.event) broadcast("new_event", result.event);
 }
 
 const ingest = db.transaction(writeLifecycleEvent);

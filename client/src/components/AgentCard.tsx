@@ -192,6 +192,7 @@
 
 import { useTranslation } from "react-i18next";
 import { Bot, GitBranch, Clock, Wrench, Cpu, Coins } from "lucide-react";
+import { HideSessionButton } from "./HideSessionButton";
 import { useNavigate } from "react-router";
 import { AgentStatusBadge } from "./StatusBadge";
 import { TodoProgressIndicator } from "./TodoProgressIndicator";
@@ -236,6 +237,7 @@ interface AgentCardProps {
    *  label kept) for surfaces where the layout already shows the status, such
    *  as a Kanban column. Defaults to the full badge. */
   statusDisplay?: "badge" | "dot";
+  showHideSession?: boolean;
 }
 
 /**
@@ -265,6 +267,7 @@ export function AgentCard({
   label,
   onClick,
   statusDisplay = "badge",
+  showHideSession = false,
 }: AgentCardProps) {
   const navigate = useNavigate();
   const { t } = useTranslation("kanban");
@@ -437,6 +440,9 @@ export function AgentCard({
             compact
             variant={statusDisplay}
           />
+          {showHideSession && isMain && !isTransient && (
+            <HideSessionButton sessionId={agent.session_id} />
+          )}
         </div>
       </div>
 

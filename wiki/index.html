@@ -1058,12 +1058,7 @@
                   <div class="feature-icon ic-emerald">📋</div>
                   <h3 id="feat-kanban">Kanban Board</h3>
                   <p>
-                    Switch between <strong>Agent</strong> and <strong>Session</strong> swim lanes for
-                    working, waiting, completed, error, and abandoned states. Yellow Waiting cards
-                    identify work paused for user input, a permission gate, or the next prompt;
-                    hover status dots and column headers for the exact reason and lifecycle rules.
-                    Cards show the session's own title (up to three lines), model, cumulative cost,
-                    and current tool, while WebSocket updates keep lane counts live.
+                    <strong>Agent</strong> groups every monitored session of a provider in the same column. <strong>Session status</strong> groups sessions across providers into Active, Waiting, Completed, Error, and Abandoned. Each card keeps its status and the reason for waiting. Use the close button to hide one session or <strong>Clear</strong> in the column header to hide an entire column, including cards beyond the first page. Its history is retained, and new activity returns it to the board. Codex Guardian reviews stay in history, and Hermes cards can use native titles.
                   </p>
                 </div>
                 <div class="feature-card">
@@ -3073,7 +3068,7 @@ node scripts/cost-snapshot.js compare before.tsv after.tsv --fail-on-local-chang
             </div>
             <div class="route-item">
               <span class="route-path">/kanban</span>
-              <span class="route-desc">KanbanBoard — agent status columns</span>
+              <span class="route-desc">KanbanBoard — columns by agent or session status</span>
             </div>
             <div class="route-item">
               <span class="route-path">/sessions</span>
@@ -7319,7 +7314,7 @@ npm run install-hooks</code></pre>
     <!-- Body-content translations — must load before script.js so the
          i18n engine sees window.__WIKI_CONTENT_I18N. Both are deferred, so they
          run in document order. -->
-    <script src="i18n-content.js?v=125" defer></script>
+    <script src="i18n-content.js?v=128" defer></script>
     <script src="script.js?v=59" defer></script>
     <script>
       (function () {

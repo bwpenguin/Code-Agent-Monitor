@@ -8,6 +8,7 @@
  */
 
 const { Router } = require("express");
+const { monitoredSessionClause } = require("../lib/monitor-sessions");
 const fs = require("fs");
 const path = require("path");
 const { setImmediate: yieldToEventLoop } = require("node:timers/promises");
@@ -17,11 +18,12 @@ const { calculateProviderCost, attachAgentCosts } = require("./pricing");
 const { parseSources, sourceColumnClause } = require("../lib/source-filter");
 const {
   parseProviders,
+  isSessionProvider,
   parseExactProvider,
   providerColumnClause,
 } = require("../lib/provider-filter");
 const { isLifecycleProvider } = require("../lib/lifecycle-providers");
-const { getCodexProcessSessions } = require("../lib/codex-process-overlay");
+const { getCodexProcessSessions, hideCodexProcessCards } = require("../lib/codex-process-overlay");
 const { extractSessionTaskProgress } = require("../lib/task-progress");
 const {
   createTranscriptLineReader,
@@ -292,6 +294,9 @@ router.get("/", (req, res, next) => {
   const exactProvider = parseExactProvider(req);
 
   let where = [];
+  if (req.query.monitoring === "1") {
+    where.push(monitoredSessionClause("s.id"));
+  }
   let params = [];
 
   if (q) {
@@ -459,15 +464,7 @@ router.get("/", (req, res, next) => {
     includesLocal &&
     includesCodex &&
     offset === 0
-      ? getCodexProcessSessions(
-          db
-            .prepare(
-              `SELECT id, cwd FROM sessions
-               WHERE provider = 'codex' AND status = 'active'
-                 AND (source = 'local' OR source IS NULL)`
-            )
-            .all()
-        )
+      ? getCodexProcessSessions(listActiveLocalCodexSessions())
           .filter(
             (session) =>
               !normalizedQuery ||
@@ -681,6 +678,86 @@ router.patch("/:id", (req, res) => {
   const session = stmts.getSession.get(req.params.id);
   broadcast("session_updated", session);
   res.json({ session });
+});
+
+const BOARD_STATUS = new Set(["active", "waiting", "completed", "error", "abandoned"]);
+
+function listActiveLocalCodexSessions() {
+  return db
+    .prepare(
+      `SELECT id, cwd FROM sessions WHERE provider = 'codex' AND status = 'active'
+     AND (source = 'local' OR source IS NULL)`
+    )
+    .all();
+}
+
+// Hide the entire column under the same source and provider scope as the board.
+router.post("/hide", (req, res) => {
+  const selection = req.body || {};
+  const { provider, status } = selection;
+  const byProvider = isSessionProvider(provider) && status === undefined;
+  const byStatus = BOARD_STATUS.has(status) && provider === undefined;
+  if (Object.keys(selection).length !== 1 || (!byProvider && !byStatus)) {
+    return res.status(400).json({
+      error: { code: "INVALID_INPUT", message: "Specify one valid provider or session status" },
+    });
+  }
+  const sources = parseSources(req);
+  const providers = parseProviders(req);
+  if (
+    (req.query.sources !== undefined && !sources) ||
+    (req.query.providers !== undefined && !providers)
+  ) {
+    return res.status(400).json({
+      error: { code: "INVALID_INPUT", message: "Invalid monitoring data scope" },
+    });
+  }
+  const sourceScope = sourceColumnClause(sources);
+  const providerScope = providerColumnClause(providers);
+  const conditions = [
+    monitoredSessionClause("s.id"),
+    sourceScope.clause,
+    providerScope.clause,
+  ].filter(Boolean);
+  const params = [...sourceScope.params, ...providerScope.params];
+  conditions.push(byProvider ? "s.provider = ?" : "s.status = ?");
+  params.push(byProvider ? provider : status === "waiting" ? "active" : status);
+  if (status === "active") conditions.push("NULLIF(s.awaiting_input_since, '') IS NULL");
+  if (status === "waiting") conditions.push("NULLIF(s.awaiting_input_since, '') IS NOT NULL");
+
+  const hiddenIds = db
+    .prepare(
+      `INSERT INTO hidden_monitor_sessions(session_id)
+       SELECT s.id FROM sessions s
+       WHERE ${conditions.join(" AND ")}
+       ON CONFLICT(session_id) DO NOTHING
+       RETURNING session_id`
+    )
+    .all(...params)
+    .map(({ session_id }) => session_id);
+
+  if (
+    (provider === "codex" || status === "waiting") &&
+    (!sources || sources.includes("local")) &&
+    (!providers || providers.includes("codex"))
+  ) {
+    hiddenIds.push(...hideCodexProcessCards(listActiveLocalCodexSessions()));
+  }
+  if (hiddenIds.length) broadcast("monitoring.updated", { hidden_count: hiddenIds.length });
+  res.json({ hidden_ids: hiddenIds });
+});
+
+// Pause dashboard visibility until a provider emits another live observation.
+router.post("/:id/hide", (req, res) => {
+  const id = req.params.id;
+  const session = stmts.getSession.get(id);
+  if (!session || !sessionIsInScope(session, req)) {
+    return res.status(404).json({ error: { code: "NOT_FOUND", message: "Session not found" } });
+  }
+  stmts.hideMonitoredSession.run(id);
+  const hidden = { ...session, monitor_hidden: true };
+  broadcast("session_updated", hidden);
+  res.json({ session: hidden });
 });
 
 // GET /:id/transcripts — List available transcript files for a session (main + sub-agents)

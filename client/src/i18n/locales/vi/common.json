@@ -33,6 +33,8 @@
   "edit": "Sửa",
   "delete": "Xóa",
   "actions": "Thao tác",
+  "hideSessionMonitoring": "Ẩn phiên cho đến khi có hoạt động mới",
+  "hideSessionMonitoringFailed": "Không thể ẩn phiên",
   "close": "Đóng",
   "unexpectedError": "Lỗi không xác định",
   "depth": "Độ sâu",

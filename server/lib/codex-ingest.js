@@ -667,6 +667,19 @@ function refreshCodexSessionTitles() {
   return changed;
 }
 
+function isCodexGuardian(meta) {
+  if (meta?.thread_source === "guardian_review") return true;
+  let source = meta?.source;
+  if (typeof source === "string") {
+    try {
+      source = JSON.parse(source);
+    } catch {
+      return false;
+    }
+  }
+  return source?.subagent?.other === "guardian";
+}
+
 function createCodexSession(meta, transcriptPath, options = {}) {
   const sessionId = meta?.id || sessionIdFromPath(transcriptPath);
   if (!sessionId) return null;
@@ -696,6 +709,7 @@ function createCodexSession(meta, transcriptPath, options = {}) {
     startedAt,
     metadata
   );
+  if (isCodexGuardian(meta)) stmts.markCodexGuardianSession.run(sessionId);
   // Keep the canonical transcript pointer on the session row too. The session
   // detail/transcript APIs, retention tools, and live-status checks all read
   // this column rather than provider-specific metadata.
@@ -760,6 +774,66 @@ function readRecentCodexThreads(stateDb, minCreatedAt) {
   return stateDb.prepare(query()).all(...params);
 }
 
+function openNativeCodexState(statePath) {
+  const options = { readonly: true, fileMustExist: true };
+  try {
+    const Database = require("better-sqlite3");
+    return new Database(statePath, options);
+  } catch {
+    const Database = require("../compat-sqlite");
+    return new Database(statePath, options);
+  }
+}
+
+function nativeGuardianIds(stateDb) {
+  const columns = new Set(
+    stateDb
+      .prepare("PRAGMA table_info(threads)")
+      .all()
+      .map((row) => row.name)
+  );
+  const conditions = [];
+  if (columns.has("thread_source")) conditions.push("thread_source = 'guardian_review'");
+  if (columns.has("source")) {
+    conditions.push(
+      "CASE WHEN json_valid(source) THEN json_extract(source, '$.subagent.other') END = 'guardian'"
+    );
+  }
+  return new Set(
+    conditions.length
+      ? stateDb
+          .prepare("SELECT id FROM threads WHERE " + conditions.join(" OR "))
+          .all()
+          .map((row) => row.id)
+      : []
+  );
+}
+
+function markExistingCodexGuardians(ids) {
+  const changed = [];
+  const entries = [...ids];
+  for (let offset = 0; offset < entries.length; offset += 500) {
+    const chunk = entries.slice(offset, offset + 500);
+    const rows = db
+      .prepare(
+        `INSERT OR IGNORE INTO codex_guardian_sessions(session_id)
+       SELECT id FROM sessions WHERE provider = 'codex' AND source = 'local'
+         AND id IN (${chunk.map(() => "?").join(",")})
+       RETURNING session_id`
+      )
+      .all(...chunk);
+    for (const { session_id } of rows) {
+      changed.push({
+        changed: true,
+        created: false,
+        session: stmts.getSession.get(session_id),
+        events: [],
+      });
+    }
+  }
+  return changed;
+}
+
 function syncCodexStateSessions(options = {}) {
   const maxAgeMs = options.maxAgeMs ?? LIVE_THREAD_MAX_AGE_MS;
   const statePath = getCodexStateDbPath();
@@ -767,13 +841,16 @@ function syncCodexStateSessions(options = {}) {
 
   let stateDb;
   try {
-    const Database = require("better-sqlite3");
-    stateDb = new Database(statePath, { readonly: true, fileMustExist: true });
+    stateDb = openNativeCodexState(statePath);
+    const guardianIds = nativeGuardianIds(stateDb);
+    const changed = markExistingCodexGuardians(guardianIds);
     const minCreatedAt = (Date.now() - maxAgeMs) / 1_000;
     const threads = readRecentCodexThreads(stateDb, minCreatedAt);
     const now = Date.now();
-    const changed = [];
     for (const thread of threads) {
+      // Native reviewer rows have no interactive card to bootstrap. Their
+      // rollouts can still be ingested as history with the same marker.
+      if (guardianIds.has(thread.id)) continue;
       const createdAtMs = Number(thread.created_at) * 1_000;
       if (!thread.id || !Number.isFinite(createdAtMs) || now - createdAtMs > maxAgeMs) continue;
       if (stmts.getSession.get(thread.id)) continue;
@@ -854,6 +931,8 @@ function codexHookMeta(data) {
     model: data.model || data.model_name || data.session?.model || data.context?.model,
     cli_version: data.cli_version || data.cliVersion,
     model_provider: data.model_provider || data.modelProvider,
+    thread_source: data.thread_source ?? data.session?.thread_source,
+    source: data.source ?? data.session?.source,
     git: data.git,
   };
 }
@@ -1279,6 +1358,9 @@ function ingestCodexTranscriptWindow(transcriptPath, options, carry) {
   let session = knownSession || createCodexSession(meta, transcriptPath, createOptions);
   if (!session && meta?.id) session = createCodexSession(meta, transcriptPath, createOptions);
   if (!session) return { changed: false, events: [] };
+  if (session.provider === "codex" && meta?.id === session.id && isCodexGuardian(meta)) {
+    stmts.markCodexGuardianSession.run(session.id);
+  }
   // Backfill sessions created by an older dashboard build that stored the path
   // only in metadata. The prepared statement is intentionally one-shot.
   const linkedTranscript = stmts.setSessionTranscriptPath.run(transcriptPath, session.id);
@@ -1613,6 +1695,19 @@ function applyCodexHookLifecycle(result, hookType, hookData = null) {
     changed = setCodexWaiting(sessionId, "stop");
   } else if (["userpromptsubmit", "pretooluse", "posttooluse"].includes(normalized)) {
     changed = setCodexWorking(sessionId);
+  }
+  if (
+    [
+      "sessionstart",
+      "sessionend",
+      "stop",
+      "userpromptsubmit",
+      "pretooluse",
+      "posttooluse",
+    ].includes(normalized)
+  ) {
+    changed =
+      stmts.revealMonitoredSession.run(sessionId, new Date().toISOString()).changes > 0 || changed;
   }
 
   // No rollout to read from — `codex exec --ephemeral` never writes one, and an

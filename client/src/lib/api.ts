@@ -1004,6 +1004,24 @@ export const api = {
   // ─────────────────────────────── Sessions API ───────────────────────────────
   /** Session CRUD/read, plus their nested agents/events/transcripts. */
   sessions: {
+    hideColumn: (
+      column:
+        | { provider: import("./session-providers").SessionProvider }
+        | { status: import("./types").EffectiveSessionStatus }
+    ) => {
+      const qs = applyScope(new URLSearchParams());
+      return request<{ hidden_ids: string[] }>(`/sessions/hide${qs.size ? `?${qs}` : ""}`, {
+        method: "POST",
+        body: JSON.stringify(column),
+      });
+    },
+    hide: (id: string) => {
+      const qs = applyScope(new URLSearchParams());
+      return request<{ session: Session }>(
+        `/sessions/${encodeURIComponent(id)}/hide${qs.size ? `?${qs}` : ""}`,
+        { method: "POST" }
+      );
+    },
     /**
      * GET /api/sessions/facets - distinct `cwd` values for the filter dropdown.
      *
@@ -1045,6 +1063,7 @@ export const api = {
      *   row count and the effective paging window for building pager controls.
      */
     list: (params?: {
+      monitoring?: boolean;
       /** Lifecycle status to filter by (for example `active` or `completed`). */
       status?: string;
       /** Free-text search matched server-side. */
@@ -1070,6 +1089,7 @@ export const api = {
       include_task_progress?: boolean;
     }) => {
       const qs = new URLSearchParams();
+      if (params?.monitoring) qs.set("monitoring", "1");
       // Only append params that were actually supplied so the URL stays minimal.
       if (params?.status) qs.set("status", params.status);
       if (params?.q) qs.set("q", params.q);
@@ -1225,6 +1245,7 @@ export const api = {
      * @returns `{ agents }` — the matching agents (note: no `total` here).
      */
     list: (params?: {
+      monitoring?: boolean;
       /** Agent status to filter by. */
       status?: string;
       /** Restrict to one session's agents. */
@@ -1241,6 +1262,7 @@ export const api = {
       include_transient?: boolean;
     }) => {
       const qs = new URLSearchParams();
+      if (params?.monitoring) qs.set("monitoring", "1");
       if (params?.status) qs.set("status", params.status);
       if (params?.session_id) qs.set("session_id", params.session_id);
       if (params?.limit) qs.set("limit", String(params.limit));
@@ -1280,6 +1302,7 @@ export const api = {
      * @returns `{ events, limit, offset, total }` — the page and paging metadata.
      */
     list: (params?: {
+      monitoring?: boolean;
       /** Event types to include (OR'd). */
       event_type?: string[];
       /** Tool names to include (OR'd). */
@@ -1300,6 +1323,7 @@ export const api = {
       offset?: number;
     }) => {
       const qs = new URLSearchParams();
+      if (params?.monitoring) qs.set("monitoring", "1");
       // Collapse a string[] filter into a single comma-joined value, or undefined
       // when empty/absent so it is skipped entirely below.
       const csv = (v?: string[]) => (v && v.length > 0 ? v.join(",") : undefined);

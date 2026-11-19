@@ -237,22 +237,14 @@
 import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import {
-  FolderOpen,
-  Search,
-  ChevronRight,
-  RefreshCw,
-  SortDesc,
-  SortAsc,
-  Play,
-  Server,
-} from "lucide-react";
+import { FolderOpen, Search, RefreshCw, SortDesc, SortAsc, Play, Server } from "lucide-react";
 import { api } from "../lib/api";
 import type { RemoteSource } from "../lib/api";
 import { eventBus } from "../lib/eventBus";
 import { isRemoteDataRefreshMessage } from "../lib/remoteDataEvents";
 import { useDataScope, type ProviderScope } from "../lib/dataScope";
 import { LIFECYCLE_PROVIDERS, LIFECYCLE_PROVIDER_IDS } from "../lib/session-providers";
+import { HideSessionButton } from "../components/HideSessionButton";
 import { SessionStatusBadge } from "../components/StatusBadge";
 import { TodoProgressIndicator } from "../components/TodoProgressIndicator";
 import { EmptyState } from "../components/EmptyState";
@@ -268,7 +260,7 @@ import {
   isSessionAwaitingInput,
   sessionAwaitingReason,
 } from "../lib/types";
-import type { Session, DashboardEvent } from "../lib/types";
+import type { Session } from "../lib/types";
 
 /** Sessions per page. */
 const PAGE_SIZE = 10;
@@ -460,6 +452,7 @@ export function Sessions() {
         sort_desc?: boolean;
         include_transient?: boolean;
         include_task_progress?: boolean;
+        monitoring: boolean;
         provider?: Exclude<SessionProviderFilter, "">;
         limit: number;
         offset: number;
@@ -470,6 +463,7 @@ export function Sessions() {
         sort_desc: sortDesc,
         include_transient: page === 0,
         include_task_progress: true,
+        monitoring: true,
       };
       if (filter) params.status = filter;
       if (search) params.q = search;
@@ -529,36 +523,24 @@ export function Sessions() {
       }, wait);
     };
     const unsubscribe = eventBus.subscribe((msg) => {
-      if (msg.type === "session_created" || msg.type === "session_updated") {
-        scheduleLoad();
-      }
-      if (msg.type === "new_event") {
-        const ev = msg.data as DashboardEvent;
-        if (
-          ev.event_type === "Stop" ||
-          ev.event_type === "SessionEnd" ||
-          ev.event_type === "TaskCreated" ||
-          ev.event_type === "TaskCompleted" ||
-          ["TaskCreate", "TaskGet", "TaskUpdate", "TaskList", "TodoWrite", "update_plan"].includes(
-            ev.tool_name || ""
-          )
-        ) {
-          scheduleLoad();
-        }
-      }
-      if (msg.type === "run_status") {
-        loadDashboardRuns();
-      }
-      // A remote source finished syncing: new remote sessions may have landed.
-      if (msg.type === "remote_source.status") {
-        loadSourceLabels();
-        if (isRemoteDataRefreshMessage(msg)) scheduleLoad();
-      } else if (isRemoteDataRefreshMessage(msg)) {
+      if (msg.type === "run_status") loadDashboardRuns();
+      if (msg.type === "remote_source.status") loadSourceLabels();
+      if (
+        msg.type === "session_created" ||
+        msg.type === "session_updated" ||
+        msg.type === "monitoring.updated" ||
+        msg.type === "new_event" ||
+        isRemoteDataRefreshMessage(msg)
+      ) {
         scheduleLoad();
       }
     });
+    const unsubscribeConnection = eventBus.onConnection(() => {
+      if (eventBus.connected) scheduleLoad();
+    });
     return () => {
       unsubscribe();
+      unsubscribeConnection();
       // Drop any pending trailing reload: after cleanup its closure is stale
       // (old filters/scope) and its response could overwrite newer state.
       if (throttleRef.timer) clearTimeout(throttleRef.timer);
@@ -866,7 +848,12 @@ export function Sessions() {
                     </td>
                     <td className="px-3 py-4">
                       {!isTransientProcessSession(session) && (
-                        <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-gray-400 transition-colors" />
+                        <HideSessionButton
+                          sessionId={session.id}
+                          onHidden={() =>
+                            setSessions((rows) => rows.filter((row) => row.id !== session.id))
+                          }
+                        />
                       )}
                     </td>
                   </tr>

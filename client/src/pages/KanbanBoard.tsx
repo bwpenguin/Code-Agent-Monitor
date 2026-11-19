@@ -1,8 +1,6 @@
 /**
  * @file KanbanBoard.tsx
- * @description Kanban-style board with two views: agents grouped by their
- * AgentStatus (working/waiting/completed/error) or sessions grouped
- * by their SessionStatus (active/completed/error/abandoned). The view toggle
+ * @description Monitored sessions grouped by agent provider or lifecycle status. The view toggle
  * is persisted in localStorage so the user's choice survives reloads. Each
  * column paginates client-side at COLUMN_PAGE_SIZE.
  * @author Son Nguyen <hoangson091104@gmail.com>
@@ -237,48 +235,32 @@
  *
  * ----------------------------------------------------------------------------- */
 
-import { useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import { useRef, useEffect, useState, useCallback, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshCw, Columns3, ChevronDown, HelpCircle } from "lucide-react";
+import { RefreshCw, Columns3, ChevronDown, HelpCircle, ListX } from "lucide-react";
 import { api } from "../lib/api";
+import { announceAction } from "../lib/appEvents";
 import { useUrlTab } from "../hooks/usePageShortcuts";
 import { usePaletteAction } from "../components/PaletteActionProvider";
 import { useDataScope } from "../lib/dataScope";
 import { eventBus } from "../lib/eventBus";
 import { isRemoteDataRefreshMessage } from "../lib/remoteDataEvents";
 import { mergeFreshestById } from "../lib/merge-by-id";
-import { AgentCard } from "../components/AgentCard";
 import { SessionCard } from "../components/SessionCard";
 import { EmptyState } from "../components/EmptyState";
 import { CardSkeleton } from "../components/Skeleton";
-import {
-  STATUS_CONFIG,
-  SESSION_STATUS_CONFIG,
-  isAgentAwaitingInput,
-  isSessionAwaitingInput,
-} from "../lib/types";
-import type {
-  Agent,
-  AgentStatus,
-  EffectiveAgentStatus,
-  EffectiveSessionStatus,
-  Session,
-  WSMessage,
-} from "../lib/types";
+import { SESSION_STATUS_CONFIG, effectiveSessionStatus } from "../lib/types";
+import type { EffectiveSessionStatus, Session, WSMessage } from "../lib/types";
+import { LIFECYCLE_PROVIDER_IDS, providerLabel } from "../lib/session-providers";
 
 /** Board views in render order — also the order `1`/`2` and `[`/`]` address them. */
 const BOARD_VIEWS = ["agents", "sessions"] as const;
 /** Which board is shown: agents or sessions. */
 type BoardView = (typeof BOARD_VIEWS)[number];
 
-/**
- * Agent statuses fetched from the API, one request each. Waiting agents are fetched with transient
- * rows included.
- */
-const AGENT_FETCH_STATUSES: AgentStatus[] = ["working", "waiting", "completed", "error"];
+const PROVIDER_COLUMNS = ["claude", "cursor", "codex", ...LIFECYCLE_PROVIDER_IDS] as const;
+const BOARD_REQUEST_LIMIT = 10000;
 
-/** Columns of the Agents board, in display order. */
-const AGENT_COLUMNS: EffectiveAgentStatus[] = ["working", "waiting", "completed", "error"];
 /**
  * Columns of the Sessions board, in display order. The waiting column is derived on the client from
  * active sessions that are waiting for input.
@@ -295,14 +277,7 @@ const COLUMN_PAGE_SIZE = 10;
 /** localStorage key mirroring the last chosen board, used when the URL does not name one. */
 const VIEW_STORAGE_KEY = "kanban-board-view";
 
-/**
- * Agent Board page (`/kanban`): a Kanban view of agents or sessions by status, chosen with a toggle
- * that is mirrored into the `view` URL parameter. Agents are fetched per status in parallel and
- * merged to one card per agent, keeping the freshest row, so an agent that changes status
- * mid-request lands in a single lane. Sessions are fetched too, so main-agent cards can show model,
- * working directory, and cost. Columns paginate on the client, the data follows the global data
- * scope, and the board refreshes on live WebSocket updates.
- */
+/** Group monitored sessions by provider or by their effective lifecycle status. */
 export function KanbanBoard() {
   const { t } = useTranslation("kanban");
   const [dataScope] = useDataScope();
@@ -312,9 +287,9 @@ export function KanbanBoard() {
     param: "view",
     storageKey: VIEW_STORAGE_KEY,
   });
-  const [agents, setAgents] = useState<Agent[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
+  const requestSequence = useRef(0);
   const [expanded, setExpanded] = useState<Record<string, number>>({});
 
   /** Switch boards and reset each column's "show more" pagination. */
@@ -326,71 +301,37 @@ export function KanbanBoard() {
     [setViewState]
   );
 
-  /**
-   * Load agents for every board status in parallel (waiting agents include transient rows), merging
-   * duplicates to the freshest row, plus the sessions that main-agent cards need for model, working
-   * directory, and cost.
-   */
-  const loadAgents = useCallback(async () => {
-    // Fetch every persisted agent status. Bucketing happens below in
-    // `groupedAgents`.
-    //
-    // Also fetch sessions so AgentCard can surface model / cwd / cost on
-    // main-agent cards (they have no task and a generic name on their
-    // own - the session metadata is what makes the card useful).
-    const [agentResults, sessionsRes] = await Promise.all([
-      Promise.all(
-        AGENT_FETCH_STATUSES.map((status) =>
-          api.agents.list({ status, include_transient: status === "waiting" })
-        )
-      ),
-      api.sessions.list({ limit: 10000, include_transient: true }),
-    ]);
-    // One request per status runs in parallel, so an agent whose status changes
-    // mid-flight returns in two of them. Merge to one card per agent id, keeping
-    // the freshest row so it lands in a single lane.
-    setAgents(mergeFreshestById(...agentResults.map((r) => r.agents)));
-    setSessions(sessionsRes.sessions);
-  }, [dataScope]);
-
-  /**
-   * Load sessions for every board status in parallel, up to the server's 10,000-row cap per status,
-   * so each column has its full set; columns paginate on the client.
-   */
-  const loadSessions = useCallback(async () => {
-    // Each column needs the full set for its status - column-level
-    // pagination ("show more") is handled client-side at COLUMN_PAGE_SIZE.
-    // Wire-limit raised to the server's safety cap (10000); cost
-    // computation on the server scales with returned rows, so each
-    // column's request stays bounded by how many sessions actually have
-    // that status. The "waiting" column is derived client-side from the
-    // active set (see grouping below).
-    const persistedStatuses = SESSION_COLUMNS.filter((s) => s !== "waiting");
-    const results = await Promise.all(
-      persistedStatuses.map((status) =>
-        api.sessions.list({
-          status,
-          limit: 10000,
-          include_transient: status === "active",
-        })
-      )
-    );
-    // Same parallel-status race as the agent lanes above.
-    setSessions(mergeFreshestById(...results.map((r) => r.sessions)));
-  }, [dataScope]);
-
-  /**
-   * Load the data for the board currently shown. Errors are logged and leave the previous cards on
-   * screen.
-   */
   const load = useCallback(async () => {
+    const sequence = ++requestSequence.current;
     try {
-      if (view === "agents") await loadAgents();
-      else await loadSessions();
+      const results = await Promise.all(
+        SESSION_COLUMNS.filter((status) => status !== "waiting").map(async (status) => {
+          const params = { status, limit: BOARD_REQUEST_LIMIT, monitoring: true };
+          const first = await api.sessions.list({
+            ...params,
+            include_transient: status === "active",
+          });
+          const pages = [first.sessions];
+          for (
+            let offset = BOARD_REQUEST_LIMIT;
+            offset < first.total;
+            offset += BOARD_REQUEST_LIMIT
+          ) {
+            const page = await api.sessions.list({ ...params, offset });
+            pages.push(page.sessions);
+          }
+          return pages.flat();
+        })
+      );
+      if (sequence === requestSequence.current) {
+        setSessions(mergeFreshestById(...results));
+      }
+    } catch (error) {
+      console.warn("Kanban refresh failed", error);
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
-  }, [view, loadAgents, loadSessions]);
+  }, [dataScope]);
 
   usePaletteAction("page.refresh", () => {
     void load();
@@ -398,75 +339,72 @@ export function KanbanBoard() {
 
   useEffect(() => {
     setLoading(true);
-    load();
+    void load();
+    return () => {
+      requestSequence.current++;
+    };
   }, [load]);
 
   useEffect(() => {
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    return eventBus.subscribe((msg: WSMessage) => {
-      if (isRemoteDataRefreshMessage(msg)) {
-        if (debounceTimer) clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(load, 300);
-        return;
-      }
-      if (view === "agents") {
-        if (
-          msg.type === "agent_created" ||
-          msg.type === "agent_updated" ||
-          msg.type === "session_updated" ||
-          msg.type === "session_created"
-        ) {
-          if (debounceTimer) clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(loadAgents, 300);
-        }
-      } else {
-        if (msg.type === "session_created" || msg.type === "session_updated") {
-          if (debounceTimer) clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(loadSessions, 300);
-        }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    function schedule() {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(load, 300);
+    }
+    const unsubscribe = eventBus.subscribe((msg: WSMessage) => {
+      if (
+        isRemoteDataRefreshMessage(msg) ||
+        msg.type === "session_created" ||
+        msg.type === "session_updated" ||
+        msg.type === "monitoring.updated" ||
+        msg.type === "new_event"
+      ) {
+        schedule();
       }
     });
-  }, [view, loadAgents, loadSessions]);
+    const unsubscribeConnection = eventBus.onConnection(() => {
+      if (eventBus.connected) schedule();
+    });
+    return () => {
+      unsubscribe();
+      unsubscribeConnection();
+      if (timer) clearTimeout(timer);
+    };
+  }, [load]);
 
-  // Lookup map for AgentCard's session prop - memoized to avoid rebuilding on every render
-  const sessionsById = useMemo(() => {
-    const map = new Map<string, Session>();
-    for (const s of sessions) map.set(s.id, s);
-    return map;
-  }, [sessions]);
-
-  // Bucket by effective status: agents with status "waiting" OR those with
-  // awaiting_input_since set go into the "waiting" column. Other columns
-  // exclude agents that belong in "waiting".
-  const isEffectivelyWaiting = (a: Agent) => a.status === "waiting" || isAgentAwaitingInput(a);
-
-  const groupedAgents = AGENT_COLUMNS.reduce(
-    (acc, status) => {
-      acc[status] =
-        status === "waiting"
-          ? agents.filter(isEffectivelyWaiting)
-          : agents.filter((a) => a.status === status && !isEffectivelyWaiting(a));
-      return acc;
-    },
-    {} as Record<EffectiveAgentStatus, Agent[]>
-  );
-
-  const groupedSessions = SESSION_COLUMNS.reduce(
-    (acc, status) => {
-      acc[status] =
-        status === "waiting"
-          ? sessions.filter(isSessionAwaitingInput)
-          : sessions.filter((s) => s.status === status && !isSessionAwaitingInput(s));
-      return acc;
-    },
-    {} as Record<EffectiveSessionStatus, Session[]>
-  );
-
-  const total = view === "agents" ? agents.length : sessions.length;
-  const subtitle =
-    view === "agents"
-      ? t("agentCount", { count: agents.length })
-      : t("sessionCount", { count: sessions.length });
+  const columns = useMemo(() => {
+    const byActivity = [...sessions].sort(
+      (a, b) =>
+        Date.parse(b.last_activity || b.started_at) - Date.parse(a.last_activity || a.started_at)
+    );
+    if (view === "agents") {
+      return PROVIDER_COLUMNS.map((provider) => ({
+        key: provider,
+        filter: { provider },
+        label: provider === "claude" ? "Claude Code" : providerLabel(provider),
+        color: "text-gray-200",
+        dot: "",
+        pulse: false,
+        help: undefined,
+        items: byActivity.filter((session) => (session.provider ?? "claude") === provider),
+      })).filter((column) => column.items.length || loading);
+    }
+    return SESSION_COLUMNS.map((status) => {
+      const config = SESSION_STATUS_CONFIG[status];
+      return {
+        key: status,
+        filter: { status },
+        label: t(config.labelKey),
+        color: config.color,
+        dot: config.dot,
+        pulse: status === "active" || status === "waiting",
+        help: t(`tooltip.session.${status}`),
+        items: byActivity.filter((session) => effectiveSessionStatus(session) === status),
+      };
+    });
+  }, [loading, sessions, t, view]);
+  const total = sessions.length;
+  const subtitle = t("sessionCount", { count: total });
 
   const wsConnected = useSyncExternalStore(eventBus.onConnection, () => eventBus.connected);
 
@@ -510,8 +448,8 @@ export function KanbanBoard() {
         <div className="flex-1 flex items-center justify-center">
           <EmptyState
             icon={Columns3}
-            title={view === "agents" ? t("noAgents") : t("noSessions")}
-            description={view === "agents" ? t("noAgentsDesc") : t("noSessionsDesc")}
+            title={t("noSessions")}
+            description={t("noSessionsDesc")}
             action={
               <button onClick={load} className="btn-primary">
                 <RefreshCw className="w-4 h-4" /> {t("common:refresh")}
@@ -528,79 +466,51 @@ export function KanbanBoard() {
       {Header}
 
       <div className="flex gap-4 min-h-[600px] overflow-x-auto pb-4 -mx-8 px-8">
-        {view === "agents"
-          ? AGENT_COLUMNS.map((status) => {
-              const config = STATUS_CONFIG[status];
-              const items = groupedAgents[status];
-              const limit = expanded[status] || COLUMN_PAGE_SIZE;
-              return (
-                <Column
-                  key={status}
-                  labelKey={config.labelKey}
-                  color={config.color}
-                  dotClass={config.dot}
-                  pulse={status === "working" || status === "waiting"}
-                  count={items?.length ?? 0}
-                  emptyLabel={t("noAgentsInColumn")}
-                  tooltip={t(`tooltip.agent.${status}`)}
-                  remaining={Math.max(0, (items?.length ?? 0) - limit)}
-                  onShowMore={() =>
-                    setExpanded((prev) => ({
-                      ...prev,
-                      [status]: limit + COLUMN_PAGE_SIZE,
-                    }))
-                  }
-                >
-                  {loading && (items?.length ?? 0) === 0
-                    ? Array.from({ length: 3 }).map((_, i) => (
-                        <CardSkeleton key={`sk-${status}-${i}`} />
-                      ))
-                    : items?.slice(0, limit).map((agent) => (
-                        <AgentCard
-                          key={agent.id}
-                          agent={agent}
-                          session={sessionsById.get(agent.session_id)}
-                          // The column already names the status.
-                          statusDisplay="dot"
-                        />
-                      ))}
-                </Column>
-              );
-            })
-          : SESSION_COLUMNS.map((status) => {
-              const config = SESSION_STATUS_CONFIG[status];
-              const items = groupedSessions[status];
-              const limit = expanded[status] || COLUMN_PAGE_SIZE;
-              return (
-                <Column
-                  key={status}
-                  labelKey={config.labelKey}
-                  color={config.color}
-                  dotClass={config.dot}
-                  pulse={status === "active" || status === "waiting"}
-                  count={items?.length ?? 0}
-                  emptyLabel={t("noSessionsInColumn")}
-                  tooltip={t(`tooltip.session.${status}`)}
-                  remaining={Math.max(0, (items?.length ?? 0) - limit)}
-                  onShowMore={() =>
-                    setExpanded((prev) => ({
-                      ...prev,
-                      [status]: limit + COLUMN_PAGE_SIZE,
-                    }))
-                  }
-                >
-                  {loading && (items?.length ?? 0) === 0
-                    ? Array.from({ length: 3 }).map((_, i) => (
-                        <CardSkeleton key={`sk-${status}-${i}`} />
-                      ))
-                    : items
-                        ?.slice(0, limit)
-                        .map((session) => (
-                          <SessionCard key={session.id} session={session} statusDisplay="dot" />
-                        ))}
-                </Column>
-              );
-            })}
+        {columns.map(({ key, filter, label, color, dot, pulse, help, items }) => {
+          const limit = expanded[key] || COLUMN_PAGE_SIZE;
+          return (
+            <Column
+              key={key}
+              label={label}
+              color={color}
+              dotClass={dot}
+              pulse={pulse}
+              count={items.length}
+              emptyLabel={t("noSessionsInColumn")}
+              tooltip={help}
+              canClear={!loading && items.length > 0}
+              onClear={async () => {
+                const { hidden_ids } = await api.sessions.hideColumn(filter);
+                const hidden = new Set(hidden_ids);
+                requestSequence.current++;
+                setSessions((rows) => rows.filter((row) => !hidden.has(row.id)));
+                eventBus.publish({
+                  type: "monitoring.updated",
+                  data: { hidden_count: hidden.size },
+                  timestamp: new Date().toISOString(),
+                });
+              }}
+              remaining={Math.max(0, items.length - limit)}
+              onShowMore={() =>
+                setExpanded((prev) => ({ ...prev, [key]: limit + COLUMN_PAGE_SIZE }))
+              }
+            >
+              {loading && items.length === 0
+                ? Array.from({ length: 3 }, (_, index) => <CardSkeleton key={index} />)
+                : items.slice(0, limit).map((session) => (
+                    <SessionCard
+                      key={session.id}
+                      session={session}
+                      statusDisplay={view === "sessions" ? "dot" : "badge"}
+                      onHidden={() => {
+                        requestSequence.current++;
+                        setSessions((rows) => rows.filter((row) => row.id !== session.id));
+                      }}
+                    />
+                  ))}
+            </Column>
+          );
+        })}
       </div>
     </div>
   );
@@ -654,8 +564,7 @@ function ViewToggle({ view, onChange }: ViewToggleProps) {
 
 /** Props for {@link Column}. */
 interface ColumnProps {
-  /** Translation key of the column title. */
-  labelKey: string;
+  label: string;
   /** Accent color class for the column header. */
   color: string;
   /** Class for the status dot in the header. */
@@ -669,6 +578,8 @@ interface ColumnProps {
   /** Multi-line description rendered in a tooltip when the user hovers
    *  the column's help icon. Pass an empty string to suppress the icon. */
   tooltip?: string;
+  canClear: boolean;
+  onClear: () => Promise<void>;
   /** Cards not yet revealed; the "show more" button is hidden at 0. */
   remaining: number;
   /** Reveals the next page of cards. */
@@ -682,32 +593,61 @@ interface ColumnProps {
  * cards, an empty message, and a "show more" button when more cards remain.
  */
 function Column({
-  labelKey,
+  label,
   color,
   dotClass,
   pulse,
   count,
   emptyLabel,
   tooltip,
+  canClear,
+  onClear,
   remaining,
   onShowMore,
   children,
 }: ColumnProps) {
   const { t } = useTranslation("kanban");
+  const [clearing, setClearing] = useState(false);
+  const clearTitle = t("clearColumnTitle", { column: label });
   const childrenArray = Array.isArray(children) ? children : children ? [children] : [];
   const hasChildren = childrenArray.length > 0;
 
   return (
-    <div className="bg-surface-1 rounded-xl border border-border p-3 flex flex-col flex-shrink-0 w-72">
+    <section
+      aria-label={label}
+      className="bg-surface-1 rounded-xl border border-border p-3 flex flex-col flex-shrink-0 w-72"
+    >
       <div className="flex items-center gap-2 mb-4 px-1">
-        <span className={`w-2 h-2 rounded-full ${dotClass} ${pulse ? "animate-pulse-dot" : ""}`} />
-        <span className={`text-xs font-semibold uppercase tracking-wider ${color}`}>
-          {t(labelKey)}
-        </span>
+        {dotClass && (
+          <span
+            className={`w-2 h-2 rounded-full ${dotClass} ${pulse ? "animate-pulse-dot" : ""}`}
+          />
+        )}
+        <h2 className={`text-xs font-semibold ${color}`}>{label}</h2>
         {tooltip && <ColumnHelp text={tooltip} />}
         <span className="ml-auto text-[11px] text-gray-600 bg-surface-3 px-2 py-0.5 rounded-full">
           {count}
         </span>
+        <button
+          type="button"
+          title={clearTitle}
+          aria-label={clearTitle}
+          disabled={!canClear || clearing}
+          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] text-gray-400 hover:bg-surface-4 hover:text-gray-100 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+          onClick={async () => {
+            setClearing(true);
+            try {
+              await onClear();
+            } catch {
+              announceAction(t("clearColumnFailed"));
+            } finally {
+              setClearing(false);
+            }
+          }}
+        >
+          <ListX className="h-3.5 w-3.5" aria-hidden="true" />
+          {t("clearColumn")}
+        </button>
       </div>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto">
@@ -730,7 +670,7 @@ function Column({
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 

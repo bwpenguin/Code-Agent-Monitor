@@ -24,6 +24,7 @@ const {
   collapseCodexProcessTree,
   getCodexProcessAgents,
   getCodexProcessSessions,
+  hideCodexProcessCards,
   isInteractiveCodexCommand,
   processInfosFromLsof,
   reconcileCodexProcessOverlay,
@@ -50,6 +51,19 @@ function requestJson(urlPath) {
     request.on("error", reject);
   });
 }
+
+it("hides current process-only cards without carrying the hide across process lifetimes", () => {
+  const processInfo = { pid: 4412, cwd: "/workspace/hidden-overlay" };
+  reconcileCodexProcessOverlay([processInfo], []);
+  const initial = getCodexProcessSessions();
+  assert.equal(initial.length, 1);
+  assert.deepEqual(hideCodexProcessCards([]), [initial[0].id]);
+  reconcileCodexProcessOverlay([processInfo], []);
+  assert.equal(getCodexProcessAgents().length, 0);
+  reconcileCodexProcessOverlay([], []);
+  reconcileCodexProcessOverlay([processInfo], []);
+  assert.equal(getCodexProcessSessions().length, 1);
+});
 
 function tableCount(table) {
   return db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count;

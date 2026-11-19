@@ -33,6 +33,8 @@
   "edit": "Edit",
   "delete": "Delete",
   "actions": "Actions",
+  "hideSessionMonitoring": "Hide session until it has new activity",
+  "hideSessionMonitoringFailed": "Could not hide the session",
   "close": "Close",
   "unexpectedError": "Unexpected error",
   "depth": "Depth",

@@ -57,6 +57,7 @@ const paths = {
         "Note: each returned event's `data` field is a **JSON-encoded string**, not a " +
         "nested object — callers must `JSON.parse` it to inspect the payload.",
       parameters: [
+        { $ref: "#/components/parameters/MonitoringQuery" },
         {
           in: "query",
           name: "event_type",

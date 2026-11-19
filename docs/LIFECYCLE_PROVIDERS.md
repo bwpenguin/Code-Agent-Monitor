@@ -4,7 +4,7 @@ In the dashboard, select **Settings → Display → All providers**. Use the pro
 
 ## Hermes Agent
 
-If the Agent Companion Hermes bridge already writes `~/.agent-studio/hermes-hooks.jsonl`, start the dashboard and leave the existing plugin enabled. The dashboard reads complete lines incrementally. The legacy bridge can show subsequent turns once it reports tool activity.
+If the Agent Companion Hermes bridge already writes `~/.agent-studio/hermes-hooks.jsonl`, start the dashboard and leave the existing plugin enabled. The dashboard reads complete lines incrementally. Cards use titles from the local Hermes state database, falling back to title updates in the Agent Companion feed. A title changed in the dashboard is preserved. The legacy bridge can show subsequent turns once it reports tool activity.
 
 For explicit turn starts, including text-only turns, use the bundled `scripts/hermes/ccam-hermes` plugin. Copy that directory into your Hermes user's `plugins` directory under `HERMES_HOME` (default `~/.hermes`), enable it with `hermes plugins enable ccam-hermes`, and restart Hermes. It writes `~/.agent-studio/ccam-hermes-hooks.jsonl`. The dashboard prefers this feed once the file exists. When the dashboard and Hermes have different filesystem views, set `DASHBOARD_HERMES_EVENT_FILE` in each process to its path to the same file. The default feed directory respects `AGENT_STUDIO_HOME` if set.
 

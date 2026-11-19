@@ -3,9 +3,12 @@
   "subtitle": "상태별로 정리한 모든 Agent의 칸반 보기",
   "subtitleSessions": "상태별로 정리한 모든 세션의 칸반 보기",
   "viewToggle": {
-    "agents": "Agent",
-    "sessions": "세션"
+    "agents": "에이전트",
+    "sessions": "세션 상태"
   },
+  "clearColumn": "숨기기",
+  "clearColumnTitle": "새 활동이 있을 때까지 {{column}} 열의 세션 모두 숨기기",
+  "clearColumnFailed": "열의 세션을 숨길 수 없습니다",
   "noAgents": "아직 추적된 Agent가 없습니다",
   "noAgentsDesc": "hooks가 설치된 모니터링 Agent 세션을 시작하면 여기에 Agent가 표시됩니다.",
   "agentCount_one": "{{count}}개 Agent 추적 중",

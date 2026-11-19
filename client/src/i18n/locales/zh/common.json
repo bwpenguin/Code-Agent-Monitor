@@ -33,6 +33,8 @@
   "edit": "编辑",
   "delete": "删除",
   "actions": "操作",
+  "hideSessionMonitoring": "隐藏会话，直到有新活动",
+  "hideSessionMonitoringFailed": "无法隐藏会话",
   "close": "关闭",
   "unexpectedError": "未知错误",
   "depth": "深度",

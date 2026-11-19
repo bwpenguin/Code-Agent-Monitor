@@ -3,9 +3,12 @@
   "subtitle": "Vista Kanban de todos los agentes por estado",
   "subtitleSessions": "Vista Kanban de todas las sesiones por estado",
   "viewToggle": {
-    "agents": "Agentes",
-    "sessions": "Sesiones"
+    "agents": "Agente",
+    "sessions": "Estado de sesión"
   },
+  "clearColumn": "Ocultar",
+  "clearColumnTitle": "Ocultar todas las sesiones de {{column}} hasta que haya nueva actividad",
+  "clearColumnFailed": "No se pudo ocultar la columna",
   "noAgents": "Sin agentes rastreados aún",
   "noAgentsDesc": "Inicia una sesión de agente supervisada con los hooks instalados para ver los agentes aquí.",
   "agentCount_one": "{{count}} agente rastreado",
