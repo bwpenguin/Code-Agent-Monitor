@@ -273,8 +273,17 @@ export interface DataScope {
 
 /** localStorage key for the persisted scope. */
 const STORAGE_KEY = "ccam-data-scope";
-/** Scope for a first visit: every machine and both products. */
-const DEFAULT_SCOPE: DataScope = { mode: "all", selected: [] };
+/** The browser sees a local installation when it opens a loopback address. */
+export function isLocalDashboardAddress(hostname = globalThis.location?.hostname ?? ""): boolean {
+  return ["", "localhost", "localhost.", "127.0.0.1", "::1", "[::1]", "0.0.0.0"].includes(
+    hostname.toLowerCase()
+  );
+}
+
+/** A first network visit includes every provider and machine. */
+const DEFAULT_SCOPE: DataScope = isLocalDashboardAddress()
+  ? { mode: "all", selected: [] }
+  : { mode: "all", selected: [], provider: "both" };
 
 /**
  * Read the persisted scope, validating each field so a corrupt or outdated entry falls back to the
@@ -297,7 +306,7 @@ function load(): DataScope {
     const provider: ProviderScope | undefined =
       parsed.provider === "codex" || parsed.provider === "both" || parsed.provider === "claude"
         ? parsed.provider
-        : undefined;
+        : DEFAULT_SCOPE.provider;
     return provider ? { mode, selected, provider } : { mode, selected };
   } catch {
     return DEFAULT_SCOPE;

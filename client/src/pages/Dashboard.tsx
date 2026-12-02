@@ -1302,13 +1302,13 @@ export function Dashboard() {
         try {
           const requests = [
             api.stats.get(),
-            api.agents.list({ status: "working", limit: 20, monitoring: true }),
             api.agents.list({
-              status: "waiting",
+              status: "working",
               limit: 20,
               include_transient: true,
               monitoring: true,
             }),
+            api.agents.list({ status: "waiting", limit: 20, monitoring: true }),
             api.events.list({ limit: 30, monitoring: true }),
             api.sessions.list({
               status: "active",

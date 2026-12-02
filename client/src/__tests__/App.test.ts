@@ -154,6 +154,12 @@ import { describe, expect, it } from "vitest";
 import { shouldShowOnboarding } from "../App";
 
 describe("shouldShowOnboarding", () => {
+  it("skips local hook setup for LAN visitors", () => {
+    expect(shouldShowOnboarding("/kanban", "192.0.2.10")).toBe(false);
+    expect(shouldShowOnboarding("/", "monitor.internal")).toBe(false);
+    expect(shouldShowOnboarding("/kanban", "localhost")).toBe(true);
+  });
+
   it("shows first-run setup on dashboard routes", () => {
     expect(shouldShowOnboarding("/")).toBe(true);
     expect(shouldShowOnboarding("/sessions/session-123")).toBe(true);

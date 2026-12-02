@@ -487,9 +487,9 @@ The OpenAPI spec is generated from `server/openapi.js` (`createOpenApiSpec()`), 
 
 **Provider-aware card context.** Compact dashboard and Kanban cards use an optional, newline-separated `prompt_preview` containing the two newest distinct real human turns. For Claude Code, the shared JSONL cache filters command plumbing, tool results, interruption markers, and duplicates, then writes this small card-only summary on live hooks, history imports, and watchdog sweeps; full conversation text remains in JSONL. Codex obtains the equivalent context from durable `codex_user_message` rollout events: both legacy `event_msg.user_message` records and modern `response_item` messages explicitly tagged `user.text` qualify, while user-role instruction/environment records do not. Distinct Codex turn IDs populate `metadata.turn_count`, and active sessions already consumed by an older byte cursor are repaired once from their rollout. The main-agent task remains a historical fallback. The changed summary emits the ordinary `session_updated` frame, so scoped clients refresh immediately.
 
-**Codex lifecycle, discovery, and workflow data.** A Codex hook may identify a rollout by path or by its session/thread id; the latter resolves against the configured rollout tree and is ingested immediately. Before Codex exposes either identity, a one-second process probe keeps a local pre-identity card in memory for the Dashboard and Kanban views. That card never enters SQLite, history, analytics, pricing, workflows, alerts, or completion notifications. The probe also inspects open rollout files and thread-writer locks for each exact Codex PID. When the user selects an existing thread in Codex's Resume picker, the resumed rollout or lock is opened before any new message is appended, so CCAM immediately reactivates the durable session as Waiting and removes the transient startup card. Unknown lock IDs remain transient until normal hooks, live-thread state, or rollout ingestion create a durable row. Once a stable id exists, the continuous synchronizer reads the very recent native `state_*.sqlite` live-thread row or rollout JSONL and normal durable ingestion remains authoritative. It reads newest rollouts first, yields between bounded batches, and leaves a failed historical file eligible for retry so it cannot delay a fresh session. A separate, transactional byte cursor indexes only tool-call-shaped `response_item` records once, so the Workflows tool timeline and transitions represent actual Codex commands, edits, MCP calls, searches, and agent tools without replaying token or lifecycle accounting. Rollout records are authoritative: real human prompts / `task_started` make the main agent `working`, `task_complete` keeps the session `active` while showing **Waiting** (`awaiting_reason = stop`), and `turn_aborted` shows interrupted **Waiting**. Each real prompt also updates the Codex main agent's `task`, preserving a native `/rename` as the card title while compact cards render up to two recent distinct human messages below it. `context_compacted` is included in provider-scoped compaction metrics. A later rollout turn reactivates a prematurely completed session; restart reconciliation repairs the latest persisted state and only changes a silent Codex `working` turn to interrupted Waiting after 90 seconds.
+**Codex lifecycle, discovery, and workflow data.** A Codex hook may identify a rollout by path or by its session/thread id; the latter resolves against the configured rollout tree and is ingested immediately. Before Codex exposes either identity, a one-second process probe keeps a local pre-identity card in memory for the Dashboard and Kanban views. That card never enters SQLite, history, analytics, pricing, workflows, alerts, or completion notifications. The probe also inspects open rollout files and thread-writer locks for each exact Codex PID. When the user selects an existing thread in Codex's Resume picker, the resumed rollout or lock is opened before any new message is appended, so CCAM attaches the process to the durable session and removes the transient startup card. Unknown lock IDs remain transient until normal hooks, live-thread state, or rollout ingestion create a durable row. Once a stable id exists, the continuous synchronizer reads the very recent native `state_*.sqlite` live-thread row or rollout JSONL and normal durable ingestion remains authoritative. It reads newest rollouts first, yields between bounded batches, and leaves a failed historical file eligible for retry so it cannot delay a fresh session. A separate, transactional byte cursor indexes only tool-call-shaped `response_item` records once, so the Workflows tool timeline and transitions represent actual Codex commands, edits, MCP calls, searches, and agent tools without replaying token or lifecycle accounting. Human prompts and `task_started` activate the session. `task_complete` or `Stop` completes the card, and `turn_aborted` puts the session in **Abandoned**. `PermissionRequest` or an open `request_user_input` call puts it in **Waiting**. Each real prompt also updates the Codex main agent's `task`, preserving a native `/rename` as the card title while compact cards render up to two recent distinct human messages below it. `context_compacted` is included in provider-scoped compaction metrics. The synchronizer also corrects waiting markers written by previous versions.
 
-> **Codex startup and resume:** A fresh interactive Codex process is visible immediately through an in-memory Waiting card even before Codex creates a stable session/thread ID. The live Dashboard and Kanban calls opt in with `include_transient=true`; ordinary API pagination remains durable-only. `SessionStart`, the local live-thread state, rollout JSONL, or an existing resumed rollout/writer lock then identifies the real row, and the process card disappears without leaving history. Resume selection switches immediately rather than waiting for the first new message. The probe is fail-safe and disabled on Windows, inside containers, when `ps`/`lsof` is unavailable, or when `DASHBOARD_LIVENESS_PROBE=0`.
+> **Codex startup and resume:** A fresh interactive Codex process is visible immediately through an in-memory Active card even before Codex creates a stable session/thread ID. The live Dashboard and Kanban calls opt in with `include_transient=true`; ordinary API pagination remains durable-only. `SessionStart`, the local live-thread state, rollout JSONL, or an existing resumed rollout/writer lock then identifies the real row, and the process card disappears without leaving history. Selecting a finished thread preserves its Completed status until a new prompt arrives. The probe is fail-safe and disabled on Windows, inside containers, when `ps`/`lsof` is unavailable, or when `DASHBOARD_LIVENESS_PROBE=0`.
 
 Codex durable-session liveness uses the exact open rollout on supported local hosts: `probeLiveCodexRolloutsAsync()` maps each live Codex PID to its `rollout-*.jsonl`. Cold ingestion creates inactive historical files as completed, and the watchdog can distinguish old and live sessions even when they share the same `cwd`; if exact probing is unavailable, the existing fail-safe cwd probe remains conservative. The pre-identity process overlay also collapses the Node launcher and direct native Codex child into one logical process before creating transient cards.
 
@@ -501,7 +501,7 @@ Claude turn-duration ingestion assigns each `TurnDuration` a stable transcript i
 | ------ | ------------------ | ---------------------------------------------- |
 | `POST` | `/api/hooks/event` | Ingest one Claude Code hook event envelope     |
 | `POST` | `/api/hooks/codex` | Acknowledge a Codex lifecycle notification and asynchronously ingest its rollout (or, for a rollout-less run, the payload itself) |
-| `POST` | `/api/hooks/lifecycle` | Apply normalized Hermes, CodeBuddy, or DSH lifecycle metadata. |
+| `POST` | `/api/hooks/lifecycle` | Apply normalized Hermes, CodeBuddy, or DSH lifecycle metadata. Hermes reports Completed on turn finish, Active on a new turn, and Waiting for pending input. |
 | `POST` | `/api/hooks/ingest-batch` | Third session-data ingestion path (see [Remote Data Sources](#remote-data-sources) for the other two): a roaming/NAT'd machine the dashboard can never reach to pull FROM pushes a batch of its own session data instead |
 | `POST` | `/api/hooks/ingest-transcript` | Append a registered remote-push Claude session's main or subagent transcript JSONL in offset-checked chunks |
 
@@ -1171,8 +1171,11 @@ stateDiagram-v2
     [*] --> waiting: SessionStart startup/resume/clear (status=active + flag)
     active --> active: SessionStart compact (mid-turn — state preserved, no flag)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
-    active --> waiting: Stop (non-error) / Codex task_complete (flag re-stamped)
-    active --> waiting: Codex turn_aborted (interrupted)
+    active --> waiting: Stop (non-error)
+    active --> waiting: Codex / Hermes input request
+    active --> completed: Codex or Hermes turn completed
+    completed --> active: Codex or Hermes new turn
+    active --> abandoned: Codex or Hermes turn interrupted
     active --> waiting: Permission Notification (agent → waiting)
     active --> waiting: Esc cancel (watchdog marker or idle timeout)
     active --> error: Stop (stop_reason=error)
@@ -1201,8 +1204,11 @@ stateDiagram-v2
     [*] --> waiting: ensureSession (first hook)
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse (tool completed)
-    working --> waiting: Stop (non-error) / Codex task_complete
-    working --> waiting: Codex turn_aborted (interrupted)
+    working --> waiting: Stop (non-error)
+    working --> waiting: Codex / Hermes input request
+    working --> completed: Codex or Hermes turn completed
+    completed --> working: Codex or Hermes new turn
+    working --> completed: Codex or Hermes turn interrupted
     working --> waiting: Notification (input prompt)
     working --> waiting: Esc cancel (watchdog marker or idle timeout)
     waiting --> error: Stop with error
@@ -1685,7 +1691,6 @@ DASHBOARD_HERMES_EVENT_FILE=      # Override the local Hermes JSONL path. 0 disa
 DASHBOARD_CODEX_HOME=              # Optional Codex home; Settings saves this dashboard-only override and immediately re-arms live watching
 DASHBOARD_CODEX_SYNC_MS=4000       # Codex rollout safety-net poll (ms); 0 disables poll (watcher stays)
 DASHBOARD_CODEX_MAX_ATTEMPTS=5     # Consecutive failed ingest attempts per unchanged rollout, including the first attempt
-DASHBOARD_CODEX_HOOK_IDLE_SECONDS=60 # Wait for a lost SessionEnd on a hook-only (rollout-less) Codex session
 DASHBOARD_TASK_SUMMARY_TTL_MS=2000 # Serve-stale window (ms) for task-progress summaries of actively-growing transcripts; 0 re-parses on every change
 DASHBOARD_SNAPSHOT_COMPRESS=1      # 0 stops lossless compression of transcript snapshots whose original is gone
 DASHBOARD_SNAPSHOT_MAX_AGE_DAYS=   # Opt-in: prune snapshots of finished sessions idle > N days (unset = unlimited)
@@ -1777,6 +1782,8 @@ Set **`DASHBOARD_HOST`** (e.g. `0.0.0.0`) to widen the bind beyond loopback —
 this logs a startup warning and you should set **`DASHBOARD_TOKEN`** for auth
 when you do. Add extra LAN Host names that should be accepted to
 **`DASHBOARD_ALLOWED_HOSTS`** (comma-separated).
+
+The browser prompts for the dashboard token when its initial authenticated request is rejected. It keeps the verified token for subsequent API and WebSocket calls. The first network visit shows all monitored providers and opens the requested page directly.
 
 ### Database Configuration (db.js)
 

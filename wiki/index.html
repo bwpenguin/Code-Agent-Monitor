@@ -132,7 +132,7 @@
             "image": "https://hoangsonww.github.io/Claude-Code-Agent-Monitor/og-image.png",
             "downloadUrl": "https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest",
             "softwareHelp": "https://hoangsonww.github.io/Claude-Code-Agent-Monitor/wiki/",
-            "codeRepository": "https://github.com/hoangsonww/Claude-Code-Agent-Monitor",
+            "codeRepository": "https://github.com/bwpenguin/Code-Agent-Monitor",
             "programmingLanguage": ["TypeScript", "JavaScript", "Python"],
             "runtimePlatform": "Node.js",
             "offers": {
@@ -743,7 +743,7 @@
               </svg>
               sonnguyenhoang.com
             </a>
-            <a href="https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/README.md" target="_blank" rel="noopener">
+            <a href="https://github.com/bwpenguin/Code-Agent-Monitor/blob/hermes/monitor/README.md" target="_blank" rel="noopener">
               <svg
                 width="14"
                 height="14"
@@ -1852,8 +1852,8 @@
 
           <div class="code-header"><span class="code-lang">bash</span></div>
           <pre><code># 1. Clone
-git clone https://github.com/hoangsonww/Claude-Code-Agent-Monitor.git
-cd Claude-Code-Agent-Monitor
+git clone --branch hermes/monitor https://github.com/bwpenguin/Code-Agent-Monitor.git
+cd Code-Agent-Monitor
 
 # 2. Install all dependencies (server + client)
 npm run setup
@@ -2187,11 +2187,6 @@ npm run mcp:start:repl         # interactive CLI with tab completion</code></pre
                   <td>Consecutive failed ingest attempts the Codex sweep spends on one unchanged rollout before leaving it alone. The sweep re-queues a rollout it could not read so a transient failure recovers on the next pass; unbounded, a permanent failure repeats for the life of the process. The count includes the first attempt, is per file, and is restored in full whenever the file's size or mtime changes</td>
                 </tr>
                 <tr>
-                  <td><code>DASHBOARD_CODEX_HOOK_IDLE_SECONDS</code></td>
-                  <td><code>60</code></td>
-                  <td>How long a hook-only Codex session may leave a reported-finished turn unanswered before its <code>SessionEnd</code> is presumed lost. A run started with <code>codex exec --ephemeral</code> writes no rollout, so it has neither a transcript mtime nor an open file for the liveness probes — the fallback that matters most on Windows, where both probes are unavailable. Only a session already parked by a real <code>Stop</code> hook qualifies, because <code>SessionEnd</code> follows <code>Stop</code> within a few hundred milliseconds. Silence never qualifies: a rollout-less run emits no hooks at all while a tool runs, so an idle timer would complete a live CI build. A session still running self-heals on its next hook.</td>
-                </tr>
-                <tr>
                   <td><code>DASHBOARD_TASK_SUMMARY_TTL_MS</code></td>
                   <td><code>2000</code></td>
                   <td>Serve-stale window (ms) for per-transcript task-progress summaries behind <code>include_task_progress</code> list requests and the session-detail <code>todo_snapshot</code>. A grown transcript is parsed incrementally from its last complete JSONL line; this floor still coalesces bursts of list reloads into one parse. <code>0</code> parses every append immediately.</td>
@@ -2226,6 +2221,7 @@ npm run mcp:start:repl         # interactive CLI with tab completion</code></pre
                 </tr>
               </tbody>
             </table>
+              <p>When the dashboard asks for an access token, paste the configured token and open the dashboard. The browser remembers a verified token for this address. A first network visit shows all providers. Clear a saved provider filter with All providers above the page.</p>
           </div>
 
           <p>Hermes, CodeBuddy IDE / VS Code, and DSH can report live session status, approvals, and turn completion. Select <strong>All providers</strong> in Display settings to see them.</p>
@@ -2759,8 +2755,11 @@ node scripts/cost-snapshot.js compare before.tsv after.tsv --fail-on-local-chang
                 [*] --> waiting: ensureSession (first hook)
                 waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
                 working --> working: PostToolUse (tool completed)
-                working --> waiting: Stop (non-error) / Codex task_complete
-                working --> waiting: Codex turn_aborted (interrupted)
+                working --> waiting: Stop (non-error)
+                working --> waiting: Codex / Hermes input request
+                working --> completed: Codex or Hermes turn completed
+                completed --> working: Codex or Hermes new turn
+                working --> completed: Codex or Hermes turn interrupted
                 working --> waiting: Notification (input prompt)
                 working --> waiting: Esc cancel (watchdog marker or idle timeout)
                 waiting --> error: Stop with error
@@ -2789,8 +2788,11 @@ node scripts/cost-snapshot.js compare before.tsv after.tsv --fail-on-local-chang
                 [*] --> waiting: SessionStart startup/resume/clear (status=active + flag)
                 active --> active: SessionStart compact (mid-turn — state preserved, no flag)
                 waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
-                active --> waiting: Stop (non-error) / Codex task_complete (flag re-stamped)
-                active --> waiting: Codex turn_aborted (interrupted)
+                active --> waiting: Stop (non-error)
+                active --> waiting: Codex / Hermes input request
+                active --> completed: Codex or Hermes turn completed
+                completed --> active: Codex or Hermes new turn
+                active --> abandoned: Codex or Hermes turn interrupted
                 active --> waiting: Permission Notification (agent → waiting)
                 active --> waiting: Esc cancel (watchdog marker or idle timeout)
                 active --> error: Stop (stop_reason=error)
@@ -3906,25 +3908,10 @@ node scripts/cost-snapshot.js compare before.tsv after.tsv --fail-on-local-chang
             0 so it can never block Claude Code regardless of server state.
           </p>
           <p>
-            Codex rollout records are the source of truth for live cards: <code>user_message</code>
-            and <code>task_started</code> mark the main agent working; <code>task_complete</code>
-            keeps the session active while showing Waiting; and <code>turn_aborted</code> shows
-            interrupted Waiting. Newest rollouts are processed first, and an unreadable historical
-            file is retried without delaying the rest.
+            Codex sends a card to Completed when <code>task_complete</code> or <code>Stop</code> reports that a turn ended. The next human prompt or <code>task_started</code> moves that same card back to Active. An explicit <code>PermissionRequest</code> or a <code>request_user_input</code> call awaiting its corresponding output places the card in Waiting. Reinstall the Codex hooks and trust the new hook in Codex to receive approval requests. An interrupted turn (<code>turn_aborted</code>) appears in Abandoned. Hermes uses the same turn-based status. The bundled Hermes plugin reports each new prompt and supported choice dialogs.
           </p>
           <p>
-            A fresh interactive Codex process first appears as an in-memory Waiting card, including
-            while Codex is still at its trust screen or first prompt and has no stable session ID.
-            The card is local-only, non-navigable, excluded from durable APIs unless
-            <code>include_transient=true</code>, and removed on process exit. A
-            <code>SessionStart</code> hook, native live-thread row, or rollout then creates the
-            durable session and main-agent rows without copying the temporary card into history.
-            If the user selects an existing thread in Codex's Resume picker, that exact Codex PID
-            opens the resumed rollout or writer lock immediately. CCAM uses that signal to switch
-            from the temporary card to the durable resumed session before the first new message.
-            That handoff only adopts a thread the durable record already shows as finished, and it
-            runs once per process, so a turn Codex is still driving keeps the lifecycle its rollout
-            reports.
+            A fresh interactive Codex process first appears as a local, in-memory Active card before Codex exposes a stable session ID. The Dashboard and Kanban opt in with <code>include_transient=true</code>. A <code>SessionStart</code> hook, native live-thread row or rollout creates the durable session. When the Resume picker opens a known rollout or writer lock, the temporary card gives way to the durable row. A finished thread stays Completed until the next prompt. Temporary cards disappear when the process exits.
           </p>
           <p>
             Codex <code>response_item</code> tool calls are indexed exactly once through a separate
@@ -7289,8 +7276,8 @@ npm run install-hooks</code></pre>
           <div>
             <div class="footer-col-title">Documentation</div>
             <div class="footer-col-links">
-              <a href="https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/README.md">README</a>
-              <a href="https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/ARCHITECTURE.md">Architecture</a>
+              <a href="https://github.com/bwpenguin/Code-Agent-Monitor/blob/hermes/monitor/README.md">README</a>
+              <a href="https://github.com/bwpenguin/Code-Agent-Monitor/blob/hermes/monitor/ARCHITECTURE.md">Architecture</a>
               <a href="https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/INSTALL.md">Install</a>
               <a href="https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/SETUP.md">Setup</a>
             </div>
@@ -7314,7 +7301,7 @@ npm run install-hooks</code></pre>
     <!-- Body-content translations — must load before script.js so the
          i18n engine sees window.__WIKI_CONTENT_I18N. Both are deferred, so they
          run in document order. -->
-    <script src="i18n-content.js?v=128" defer></script>
+    <script src="i18n-content.js?v=133" defer></script>
     <script src="script.js?v=59" defer></script>
     <script>
       (function () {

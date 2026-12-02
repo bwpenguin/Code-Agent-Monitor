@@ -215,6 +215,14 @@ describe("Sidebar", () => {
     await i18n.changeLanguage("en");
   });
 
+  it.each([false, true])("links GitHub to Code Agent Monitor when collapsed is %s", (collapsed) => {
+    renderSidebar(true, collapsed);
+    expect(screen.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/bwpenguin/Code-Agent-Monitor"
+    );
+  });
+
   it("should render the brand name", () => {
     renderSidebar(true);
     expect(screen.getByText("Agent Dashboard")).toBeInTheDocument();

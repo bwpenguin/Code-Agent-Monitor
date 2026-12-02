@@ -41,31 +41,12 @@ const LIFECYCLE_EVENT_TYPES = new Set([
   "task_complete",
   "turn_aborted",
 ]);
-const DEFAULT_WORKING_IDLE_MS = 90_000;
 const LIVE_THREAD_MAX_AGE_MS = 15 * 60 * 1_000;
 const CARD_CONTEXT_VERSION = 1;
 // Tags every event reconstructed from a lifecycle hook rather than read from a
 // rollout. A rollout that appears later is authoritative, so these rows are
 // removed the moment one is linked to the session (see `dropHookOnlyHistory`).
 const HOOK_EVENT_SOURCE = "hook";
-// How long a rollout-less Codex session that has ALREADY reported a finished
-// turn may stay silent before the synchronizer concludes its SessionEnd hook
-// was lost. Hooks are fire-and-forget, so a dashboard that was down at exit
-// never hears the terminal one, and such a session has neither a transcript
-// mtime nor an open rollout for the liveness probes (both unavailable on
-// Windows regardless).
-//
-// This gate is deliberately NOT a "how long can a run be quiet" timer — see
-// `reconcileCodexSessionLiveness` for why silence alone proves nothing. It only
-// bounds the wait for a SessionEnd that measurement shows arrives within a few
-// hundred milliseconds of Stop (82 ms / 70 ms / 265 ms across captured
-// codex-cli 0.147.0 runs). The 60 s default matches the existing
-// DASHBOARD_LIVENESS_IDLE_SECONDS gate rather than inventing a second scale.
-const DEFAULT_HOOK_ONLY_IDLE_MS = (() => {
-  const seconds = Number.parseFloat(process.env.DASHBOARD_CODEX_HOOK_IDLE_SECONDS || "");
-  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1_000 : 60_000;
-})();
-
 // Hooks generally identify a Codex thread but do not consistently include its
 // rollout path. Keep this small, disposable index so a hook can ingest the
 // right file immediately instead of waiting for the polling safety net.
@@ -871,7 +852,6 @@ function syncCodexStateSessions(options = {}) {
         transcriptPath
       );
       if (!session) continue;
-      setCodexWaiting(thread.id, "session_start");
       changed.push({
         changed: true,
         created: true,
@@ -937,11 +917,7 @@ function codexHookMeta(data) {
   };
 }
 
-/**
- * Codex writes its lifecycle directly into append-only rollout records. Keep
- * the same invariant the Claude Stop hook owns: a completed turn is still an
- * active session, but its cards are Waiting until the next human prompt.
- */
+/** New work reopens the same monitored session and resets the previous turn's end time. */
 function setCodexWorking(sessionId) {
   const agentId = `codex:${sessionId}`;
   let changed = false;
@@ -966,7 +942,8 @@ function setCodexWorking(sessionId) {
   return changed;
 }
 
-function setCodexWaiting(sessionId, reason = "stop") {
+function setCodexAwaitingInput(sessionId) {
+  const reason = "notification";
   const agentId = `codex:${sessionId}`;
   let changed = false;
   const session = stmts.getSession.get(sessionId);
@@ -993,46 +970,45 @@ function setCodexWaiting(sessionId, reason = "stop") {
   return changed;
 }
 
-/**
- * A live process holding a thread's rollout or writer lock proves the thread is
- * OPEN, never that it is idle. Only a thread the durable record already shows
- * as finished may be adopted back as Waiting; anything the rollout is still
- * driving owns its own lifecycle.
- */
-function isFinishedCodexSession(session, agent) {
-  if (session.status !== "active" || session.ended_at) return true;
-  if (!agent) return true;
-  return agent.status === "completed" || agent.status === "error" || Boolean(agent.ended_at);
-}
-
-function resumeCodexSessionAtPrompt(sessionId) {
-  const session = stmts.getSession.get(sessionId);
-  if (!session || !isLocalHistoryOwner(session, "codex")) {
+function codexPendingInput(session) {
+  try {
+    return JSON.parse(session?.metadata || "{}")?.codex_pending_input || null;
+  } catch {
     return null;
   }
-  const agentId = `codex:${sessionId}`;
-  const agent = stmts.getAgent.get(agentId);
-  // Without this guard the probe demoted every working Codex turn to Waiting
-  // and reset `awaiting_input_since` on each tick, so a busy session rendered
-  // as idle and an already-waiting one lost the real reason it is waiting
-  // ("stop" / "interrupted" overwritten by "session_start").
-  if (!isFinishedCodexSession(session, agent)) {
-    return { changed: false, session, agent: agent || null };
-  }
-  const changed = setCodexWaiting(sessionId, "session_start");
-  return {
-    changed,
-    session: stmts.getSession.get(sessionId),
-    agent: stmts.getAgent.get(agentId),
-  };
 }
 
-function applyCodexTranscriptLifecycle(sessionId, record) {
-  const type = record?.type === "event_msg" ? record.payload?.type : null;
-  if (!LIFECYCLE_EVENT_TYPES.has(type)) return false;
-  if (type === "task_complete") return setCodexWaiting(sessionId, "stop");
-  if (type === "turn_aborted") return setCodexWaiting(sessionId, "interrupted");
-  return setCodexWorking(sessionId);
+function finishCodexTurn(sessionId, status, timestamp) {
+  const session = stmts.getSession.get(sessionId);
+  if (!session) return false;
+  const agentId = `codex:${sessionId}`;
+  const endedAt = timestamp || new Date().toISOString();
+  let changed = stmts.clearSessionAwaitingInput.run(sessionId).changes > 0;
+  changed = stmts.clearAgentAwaitingInput.run(agentId).changes > 0 || changed;
+  if (session.status !== status || !session.ended_at) {
+    changed =
+      stmts.updateSession.run(null, status, endedAt, null, sessionId).changes > 0 || changed;
+  }
+  const agent = stmts.getAgent.get(agentId);
+  if (agent && (agent.status !== "completed" || !agent.ended_at)) {
+    changed =
+      stmts.updateAgent.run(null, "completed", null, null, endedAt, null, agentId).changes > 0 ||
+      changed;
+  }
+  return changed;
+}
+
+function applyCodexTurnState(sessionId, status, input = null, timestamp = null) {
+  const previous = codexPendingInput(stmts.getSession.get(sessionId));
+  const metadataChanged =
+    JSON.stringify(previous) !== JSON.stringify(input) &&
+    setSessionMetadataFlag(sessionId, "codex_pending_input", input);
+  const changed = input
+    ? setCodexAwaitingInput(sessionId)
+    : status === "active"
+      ? setCodexWorking(sessionId)
+      : finishCodexTurn(sessionId, status, timestamp);
+  return changed || metadataChanged;
 }
 
 function applyTokenSnapshot(sessionId, model, speed, tokenInfo, previous) {
@@ -1375,10 +1351,7 @@ function ingestCodexTranscriptWindow(transcriptPath, options, carry) {
   const agentId = `codex:${session.id}`;
   if (confirmedLive === false && session.status === "active") {
     const endedAt = new Date(stat.mtimeMs).toISOString();
-    stmts.clearSessionAwaitingInput.run(session.id);
-    stmts.clearAgentAwaitingInput.run(agentId);
-    stmts.updateSession.run(null, "completed", endedAt, null, session.id);
-    stmts.updateAgent.run(null, "completed", null, null, endedAt, null, agentId);
+    applyCodexTurnState(session.id, "completed", null, endedAt);
     session = stmts.getSession.get(session.id);
   }
   let model = carry?.model || session.model || "unknown";
@@ -1391,7 +1364,11 @@ function ingestCodexTranscriptWindow(transcriptPath, options, carry) {
     reasoning_output_tokens: asNumber(state?.reasoning_output_tokens),
   };
   const events = [];
-  let latestLifecycleRecord = null;
+  let turnStatus = null;
+  let turnTimestamp = null;
+  const previousInput = codexPendingInput(session);
+  const pendingChoices = new Set(previousInput?.choices);
+  let permissionTool = previousInput?.permissionTool ?? null;
   // Most live appends contain only tool output or token snapshots. Historical
   // prompt enumeration is needed for deduplication only when this window
   // contains a prompt; card aggregation and legacy repair still run below.
@@ -1450,13 +1427,28 @@ function ingestCodexTranscriptWindow(transcriptPath, options, carry) {
         stmts.updateAgent.run(null, null, prompt, null, null, null, agentId);
       }
     }
-    if (record.type === "event_msg" && LIFECYCLE_EVENT_TYPES.has(record.payload?.type)) {
-      latestLifecycleRecord = record;
+    const eventType = record.type === "event_msg" ? record.payload?.type : null;
+    const duplicatePrompt = promptKey && seenPromptKeys.has(promptKey);
+    if (!duplicatePrompt && (userMessage || LIFECYCLE_EVENT_TYPES.has(eventType))) {
+      turnStatus = "active";
+      if (eventType === "task_complete") turnStatus = "completed";
+      if (eventType === "turn_aborted") turnStatus = "abandoned";
+      turnTimestamp = record.timestamp;
+      pendingChoices.clear();
+      permissionTool = null;
+    }
+    // The function call is written before Codex displays the selection dialog.
+    // Its matching output (including a cancelled answer) releases that request.
+    const item = record.type === "response_item" ? record.payload : null;
+    if (item?.type === "function_call" && item.name === "request_user_input" && item.call_id) {
+      pendingChoices.add(item.call_id);
+      turnStatus = "active";
+    } else if (item?.type === "function_call_output" && pendingChoices.delete(item.call_id)) {
+      turnStatus = "active";
     }
     // Tool invocations are owned by `ingestCodexToolEvents`. The primary
     // cursor records lifecycle, message, and token events only, which keeps a
     // watcher/hook append from creating a duplicate tool row.
-    const duplicatePrompt = promptKey && seenPromptKeys.has(promptKey);
     const event =
       (record.type === "event_msg" && !(userMessage && duplicatePrompt)) ||
       (userMessage && !duplicatePrompt)
@@ -1471,24 +1463,29 @@ function ingestCodexTranscriptWindow(transcriptPath, options, carry) {
   syncCodexCardContext(session.id, agentId);
   setSessionMetadataFlag(session.id, "card_context_version", CARD_CONTEXT_VERSION);
 
-  stmts.upsertCodexIngestState.run(
-    transcriptPath,
-    session.id,
-    nextOffset,
-    remainder,
-    counters.input_tokens,
-    counters.cached_input_tokens,
-    counters.cache_write_input_tokens,
-    counters.output_tokens,
-    counters.reasoning_output_tokens
-  );
-  // Process only the final lifecycle record in this byte batch. A cold import
-  // can contain hundreds of historic turns; replaying every intermediate
-  // Working/Waiting mutation is wasteful and can briefly broadcast stale state.
-  // Exact process identity wins over a historical rollout's final lifecycle
-  // marker. Replaying an old task_started record must never reactivate and
-  // broadcast a dead session merely because it shares a cwd with a live one.
-  if (confirmedLive !== false) applyCodexTranscriptLifecycle(session.id, latestLifecycleRecord);
+  db.transaction(() => {
+    // A cold import applies only its final observed state. Exact process
+    // identity wins for historical rollouts even if their cwd is still live.
+    if (confirmedLive !== false && turnStatus) {
+      const input =
+        pendingChoices.size || permissionTool != null
+          ? { choices: [...pendingChoices], permissionTool }
+          : null;
+      const endedAt = Date.parse(turnTimestamp) ? new Date(turnTimestamp).toISOString() : null;
+      applyCodexTurnState(session.id, turnStatus, input, endedAt);
+    }
+    stmts.upsertCodexIngestState.run(
+      transcriptPath,
+      session.id,
+      nextOffset,
+      remainder,
+      counters.input_tokens,
+      counters.cached_input_tokens,
+      counters.cache_write_input_tokens,
+      counters.output_tokens,
+      counters.reasoning_output_tokens
+    );
+  })();
   stmts.touchSession.run(session.id);
   // A native `/rename` lives outside the rollout, so it wins over the first
   // user prompt even when both files changed around the same time.
@@ -1658,24 +1655,6 @@ function dropHookOnlyHistory(sessionId) {
   return removed.changes > 0 || cleared;
 }
 
-/**
- * Retire a Codex session: drop any waiting overlay and mark both the session
- * and its main agent completed. Shared by the SessionEnd hook and the
- * synchronizer's fallback for a SessionEnd that never arrived.
- */
-function completeCodexSession(sessionId) {
-  const agentId = `codex:${sessionId}`;
-  const endedAt = new Date().toISOString();
-  let changed = stmts.clearSessionAwaitingInput.run(sessionId).changes > 0;
-  changed = stmts.clearAgentAwaitingInput.run(agentId).changes > 0 || changed;
-  changed =
-    stmts.updateSession.run(null, "completed", endedAt, null, sessionId).changes > 0 || changed;
-  changed =
-    stmts.updateAgent.run(null, "completed", null, null, endedAt, null, agentId).changes > 0 ||
-    changed;
-  return changed;
-}
-
 function applyCodexHookLifecycle(result, hookType, hookData = null) {
   if (!result?.session || !hookType) return result;
   const normalized = String(hookType)
@@ -1684,23 +1663,43 @@ function applyCodexHookLifecycle(result, hookType, hookData = null) {
   const sessionId = result.session.id;
   const agentId = `codex:${sessionId}`;
   let changed = false;
-  if (normalized === "sessionend") {
-    changed = completeCodexSession(sessionId) || changed;
-  } else if (normalized === "sessionstart") {
-    // A Codex SessionStart/Stop hook is emitted at an interactive prompt, not
-    // a process exit. Match Claude's SessionStart/Stop semantics: retain the
-    // active session while surfacing it as Waiting for another user turn.
-    changed = setCodexWaiting(sessionId, "session_start");
-  } else if (normalized === "stop") {
-    changed = setCodexWaiting(sessionId, "stop");
-  } else if (["userpromptsubmit", "pretooluse", "posttooluse"].includes(normalized)) {
-    changed = setCodexWorking(sessionId);
+  const session = result.session;
+  const input = codexPendingInput(session);
+  const toolName = hookData?.tool_name || null;
+  if (normalized === "sessionend" || normalized === "stop") {
+    // Stop and task_complete can both report the same turn. A later close does
+    // not change the outcome of a turn that Codex already reported as aborted.
+    const status =
+      session.status === "abandoned" && normalized === "sessionend" ? "abandoned" : "completed";
+    changed = applyCodexTurnState(sessionId, status);
+  } else if (normalized === "userpromptsubmit") {
+    changed = applyCodexTurnState(sessionId, "active");
+  } else if (normalized === "permissionrequest") {
+    changed = applyCodexTurnState(sessionId, "active", {
+      choices: input?.choices || [],
+      permissionTool: toolName || "",
+    });
+  } else if (["pretooluse", "posttooluse"].includes(normalized) && session.status === "active") {
+    const approvalPending = input?.permissionTool != null;
+    const resolved =
+      approvalPending &&
+      normalized === "posttooluse" &&
+      (!input.permissionTool || input.permissionTool === toolName);
+    if (!approvalPending || resolved) {
+      const choices = input?.choices || [];
+      changed = applyCodexTurnState(
+        sessionId,
+        "active",
+        choices.length ? { choices, permissionTool: null } : null
+      );
+    }
   }
   if (
     [
       "sessionstart",
       "sessionend",
       "stop",
+      "permissionrequest",
       "userpromptsubmit",
       "pretooluse",
       "posttooluse",
@@ -1725,93 +1724,39 @@ function applyCodexHookLifecycle(result, hookType, hookData = null) {
       changed = syncCodexCardContext(sessionId, agentId) || changed;
     }
     changed = setSessionMetadataFlag(sessionId, "hook_only", true) || changed;
-    // The reconciler measures a hook-only session's idle window from
-    // `updated_at`, so that column has to mean "when did a hook last arrive".
-    // Every write above is conditional — a repeated Stop changes no state and a
-    // settled flag writes nothing — which would otherwise freeze the clock at
-    // the first hook of its kind and retire a session that is still reporting.
+    // Keep the last received hook as the activity timestamp for hook-only sessions.
     stmts.touchSession.run(sessionId);
   }
 
   return {
     ...result,
-    changed: Boolean(result.changed || changed),
+    changed: Boolean(result.created || result.changed || changed),
     session: stmts.getSession.get(sessionId),
     agent: stmts.getAgent.get(agentId),
     events,
   };
 }
 
-/**
- * Self-heal active Codex cards after a dashboard restart or an interrupted
- * write. Normal task completion is immediate above; this only covers a batch
- * that was already cursor-consumed and a working turn that went silent before
- * Codex could write its terminal record.
- */
-function reconcileCodexSessionLiveness({
-  workingIdleMs = DEFAULT_WORKING_IDLE_MS,
-  hookOnlyIdleMs = DEFAULT_HOOK_ONLY_IDLE_MS,
-} = {}) {
-  const activeSessions = db
+/** Reclassify waiting rows written by older dashboard versions without replaying history. */
+function reconcileCodexSessionLiveness() {
+  const legacySessions = db
     .prepare(
-      `SELECT id, transcript_path, updated_at, awaiting_input_since, awaiting_reason,
-              json_extract(metadata, '$.hook_only') AS hook_only
-       FROM sessions WHERE provider = 'codex' AND status = 'active'`
+      `SELECT id, awaiting_reason, awaiting_input_since FROM sessions
+       WHERE provider = 'codex' AND (source IS NULL OR source = 'local')
+         AND status = 'active' AND awaiting_reason IN ('stop', 'session_start', 'interrupted')`
     )
     .all();
   const changed = [];
-  for (const session of activeSessions) {
-    const agent = stmts.getAgent.get(`codex:${session.id}`);
-    if (!agent) continue;
-    const latest = stmts.getLatestCodexLifecycleEvent.get(session.id);
-    let didChange = false;
-    // Retire a hook-only session ONLY on Codex's own evidence that its turn
-    // finished: `awaiting_reason = 'stop'` means a real Stop hook arrived, and
-    // SessionEnd follows Stop within a few hundred ms, so a Stop still
-    // unanswered after the idle window means that SessionEnd was lost.
-    //
-    // Silence is deliberately NOT sufficient. A rollout-less run emits no hooks
-    // at all for the entire duration of a tool call — a captured 12 s sleep
-    // produced a 12,119 ms PreToolUse→PostToolUse gap, and a CI build or test
-    // suite is unbounded — so reaping a quiet session would complete a live run
-    // mid-build. Nor is `interrupted` accepted: that reason is the 90 s
-    // idle-working heuristic's own guess, not something Codex reported, and
-    // promoting a guess to a terminal state is how a long tool call would die.
-    // Those sessions stay put until a real hook resolves them.
-    if (session.hook_only && !session.transcript_path && session.awaiting_reason === "stop") {
-      const idleSince = Date.parse(session.updated_at) || 0;
-      if (Date.now() - idleSince >= hookOnlyIdleMs) {
-        didChange = completeCodexSession(session.id);
-        if (didChange) {
-          changed.push({
-            changed: true,
-            created: false,
-            session: stmts.getSession.get(session.id),
-            agent: stmts.getAgent.get(`codex:${session.id}`),
-            events: [],
-          });
-        }
-        continue;
-      }
+  for (const session of legacySessions) {
+    let status = "active";
+    if (session.awaiting_reason === "stop") status = "completed";
+    if (
+      session.awaiting_reason === "interrupted" &&
+      stmts.getLatestCodexLifecycleEvent.get(session.id)?.event_type === "codex_turn_aborted"
+    ) {
+      status = "abandoned";
     }
-    if (latest?.event_type === "codex_task_complete") {
-      didChange = setCodexWaiting(session.id, "stop");
-    } else if (latest?.event_type === "codex_turn_aborted") {
-      didChange = setCodexWaiting(session.id, "interrupted");
-    } else if (!session.awaiting_input_since && agent.status === "working") {
-      let lastActivityMs = Date.parse(session.updated_at) || 0;
-      if (session.transcript_path) {
-        try {
-          lastActivityMs = Math.max(lastActivityMs, fs.statSync(session.transcript_path).mtimeMs);
-        } catch {
-          // The session remains eligible through its persisted timestamp.
-        }
-      }
-      if (Date.now() - lastActivityMs >= workingIdleMs) {
-        didChange = setCodexWaiting(session.id, "interrupted");
-      }
-    }
-    if (didChange) {
+    if (applyCodexTurnState(session.id, status, null, session.awaiting_input_since)) {
       changed.push({
         changed: true,
         created: false,
@@ -1849,7 +1794,7 @@ function ingestCodexHook(transcriptPath, hookType, hookData) {
     // module actually owns. Without that, a colliding or forged id could drive
     // Codex lifecycle transitions — including completion — against a Claude or
     // remote-mirrored session, and attribute events to a `codex:<id>` agent
-    // that was never created. Mirrors the guard in resumeCodexSessionAtPrompt.
+    // that was never created. The guard also protects mirrored history.
     const candidate = stmts.getSession.get(meta.id);
     const existing = candidate && isLocalHistoryOwner(candidate, "codex") ? candidate : null;
     if (candidate && !existing) return result;
@@ -1895,9 +1840,7 @@ module.exports = {
   ingestCodexHook,
   codexHookSessionId,
   applyCodexHookLifecycle,
-  applyCodexTranscriptLifecycle,
   reconcileCodexSessionLiveness,
-  resumeCodexSessionAtPrompt,
   refreshCodexSessionTitles,
   syncCodexStateSessions,
   readRecentCodexThreads,

@@ -846,37 +846,48 @@ function applyScope(qs: URLSearchParams): URLSearchParams {
   return qs;
 }
 
-/**
- * Optional dashboard auth token (GHSA-gr74-4xfh-6jw9). Only needed when the
- * operator binds the server to a LAN and sets DASHBOARD_TOKEN; for the default
- * loopback bind there is no token and this returns null (zero-config). Read from
- * an injected global first, then localStorage so a LAN user can set it once.
- *
- * Resolution order (first hit wins):
- *   1. `globalThis.__DASHBOARD_TOKEN__` — a value the server can inject into the
- *      served HTML so an operator-provisioned token is available on first paint
- *      without any client-side setup.
- *   2. `localStorage["dashboard_token"]` — a token the user pasted into the UI
- *      once; it persists across reloads for that browser.
- *
- * The whole body is wrapped in try/catch because both `globalThis` access and
- * `localStorage` can throw (e.g. storage disabled/blocked in some privacy modes);
- * any failure degrades gracefully to "no token" rather than crashing the client.
- *
- * @returns The resolved token string, or `null` when none is configured/available.
- */
+const DASHBOARD_TOKEN_KEY = "dashboard_token";
+let verifiedDashboardToken: string | null = null;
+
+export function rememberDashboardToken(token: string) {
+  verifiedDashboardToken = token;
+  try {
+    localStorage.setItem(DASHBOARD_TOKEN_KEY, token);
+  } catch {
+    // A blocked storage policy still allows access for the current page.
+  }
+}
+
+/** Resolve a token from the current page, a provisioned global, or browser storage. */
 export function dashboardToken(): string | null {
+  if (verifiedDashboardToken) return verifiedDashboardToken;
   try {
     // Prefer a server-injected global (set into the page before the app boots).
     const injected = (globalThis as { __DASHBOARD_TOKEN__?: unknown }).__DASHBOARD_TOKEN__;
     if (typeof injected === "string" && injected) return injected;
     // Fall back to a token the user saved in this browser's localStorage.
-    const stored = localStorage.getItem("dashboard_token");
+    const stored = localStorage.getItem(DASHBOARD_TOKEN_KEY);
     return stored && stored.length > 0 ? stored : null;
   } catch {
     // Storage/global access blocked → behave as an unauthenticated loopback client.
     return null;
   }
+}
+
+/** Check an authenticated route without transferring its data. */
+export async function checkDashboardAccess(
+  token: string | null,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const response = await fetch(`${BASE}/agents?limit=1`, {
+    method: "HEAD",
+    cache: "no-store",
+    headers: token ? { "x-dashboard-token": token } : {},
+    signal,
+  });
+  if (response.status === 401) return false;
+  if (!response.ok) throw new Error(`Dashboard request returned HTTP ${response.status}`);
+  return true;
 }
 
 /**

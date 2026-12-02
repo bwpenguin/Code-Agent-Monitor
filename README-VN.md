@@ -1,8 +1,8 @@
-# Bảng điều khiển Agent cho Claude Code, Cursor & Codex
+# Code Agent Monitor
 
 ### Nền tảng giám sát thời gian thực cho hoạt động Agent Claude Code, Cursor & Codex 🚀
 
-Bảng điều khiển chuyên nghiệp để theo dõi Claude Code, Cursor và Codex: phiên, công cụ, lịch sử hội thoại, chi phí và điều phối agent phụ theo thời gian thực. Hệ thống kết hợp hook gốc với phát hiện transcript cục bộ theo nhà cung cấp.
+Bảng điều khiển chạy cục bộ để theo dõi phiên, hội thoại, công cụ và chi phí của Claude Code, Cursor và Codex, cùng trạng thái trực tiếp của Hermes, CodeBuddy IDE / VS Code và DeepSeek DSH. Xem [nhánh giám sát](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) và [hướng dẫn kết nối](./docs/LIFECYCLE_PROVIDERS.md). Bản fork dựa trên [dự án gốc của Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), nơi phát hành trình cài đặt và marketplace.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-Agent_Monitoring-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -358,6 +358,8 @@ Dashboard bao quát toàn bộ vòng đời Agent cục bộ. Các hợp đồng
 | **Tài nguyên tự lưu trữ (không CDN)** | Font, script, Mermaid của Wiki và fallback của extension đều cục bộ. Ứng dụng, trang chủ và Wiki hoạt động ngoại tuyến mà không yêu cầu Google Fonts, jsDelivr hay tài nguyên bên thứ ba khác. |
 | **Màn hình splash phiên** | Lời chào đã bản địa hóa và hoạt ảnh đồ thị nút xuất hiện một lần mỗi phiên trình duyệt, đục từ lần vẽ đầu tiên, kéo dài khoảng 2.5 giây, hỗ trợ bấm để bỏ qua và tôn trọng reduced motion. |
 
+Với phiên Codex cục bộ, thẻ chuyển sang **Hoàn thành** khi lượt kết thúc và trở lại **Đang hoạt động** khi bạn gửi lời nhắc tiếp theo. **Đang chờ** hiển thị yêu cầu phê duyệt hoặc hộp thoại lựa chọn chưa được trả lời. Để nhận sự kiện phê duyệt, cài lại hook Codex trong **Cài đặt → Cấu hình Hook** và tin cậy hook mới trong Codex. Các phiên Hermes cục bộ cũng dùng trạng thái theo lượt. Plugin Hermes đi kèm theo dõi lời nhắc mới và hộp thoại làm rõ được hỗ trợ. Cầu nối Agent Companion theo dõi phê duyệt và nhận biết lượt tiếp theo khi phát sự kiện bắt đầu, gọi công cụ hoặc yêu cầu phê duyệt.
+
 > **Phạm vi nhà cung cấp và thư mục:** Cài đặt giữ lựa chọn tương thích Claude (Claude Code + Cursor) / Codex / Cả hai nhất quán trên toàn ứng dụng. Có thể chỉnh sửa thư mục Claude Code và Codex mà không cần khởi động lại dashboard; Cursor được tự động phát hiện từ `~/.cursor` hoặc `DASHBOARD_CURSOR_HOME`.
 >
 > **Ranh giới an toàn cục bộ:** Chạy Agent chấp nhận mọi thư mục làm việc tuyệt đối đang tồn tại và chuẩn hóa trước khi dùng, nên vẫn hỗ trợ khởi chạy từ thư mục nhà và dự án gần đây. Nhà cung cấp webhook được lưu trữ bắt buộc dùng HTTPS; đích generic và n8n có thể dùng HTTP cho bên nhận cục bộ/tự lưu trữ, và quá trình gửi không theo redirect.
@@ -374,8 +376,8 @@ Dashboard bao quát toàn bộ vòng đời Agent cục bộ. Các hợp đồng
 ### 1. Cài đặt
 
 ```bash
-git clone https://github.com/hoangsonww/Claude-Code-Agent-Monitor.git
-cd Claude-Code-Agent-Monitor
+git clone --branch hermes/monitor https://github.com/bwpenguin/Code-Agent-Monitor.git
+cd Code-Agent-Monitor
 npm run setup
 ```
 
@@ -444,7 +446,7 @@ Tạo 8 phiên mẫu, 23 Agent và 106 sự kiện để bạn có thể khám p
 
 Nếu không muốn giữ terminal mở, hãy cài **ứng dụng máy tính để bàn gốc** tùy chọn. Ứng dụng nhúng máy chủ trong cùng tiến trình, thêm biểu tượng menu-bar / khu vực thông báo (tray) và hỗ trợ tự khởi động khi đăng nhập (macOS Login Items / Windows startup).
 
-Cách nhanh nhất là **tải trình cài đặt dựng sẵn** từ [GitHub Release mới nhất](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest) (CI tự động phát hành `vX.Y.Z` mỗi khi `package.json` được tăng phiên bản trên `master`):
+Cách nhanh nhất là **tải trình cài đặt dựng sẵn** từ [Bản phát hành upstream](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest) (CI tự động phát hành `vX.Y.Z` mỗi khi `package.json` được tăng phiên bản trên `master`):
 
 - **macOS:** Tải `ClaudeCodeMonitor-<version>-arm64.dmg` (Apple Silicon) hoặc `-x64.dmg` (Intel), rồi kéo **Claude Code Monitor.app** vào `/Applications`.
 - **Windows:** Tải `ClaudeCodeMonitor-Setup-<version>-x64.exe` (trình cài đặt) hoặc `ClaudeCodeMonitor-<version>-x64-portable.exe` (không cần cài đặt), rồi chạy tệp.
@@ -542,8 +544,11 @@ stateDiagram-v2
     [*] --> waiting: ensureSession (hook đầu tiên)
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse (tool hoàn tất)
-    working --> waiting: Stop, không lỗi / Codex task_complete
-    working --> waiting: Codex turn_aborted (interrupted)
+    working --> waiting: Stop, không lỗi
+    working --> waiting: Codex / Hermes input request
+    working --> completed: Codex or Hermes turn completed
+    completed --> working: Codex or Hermes new turn
+    working --> completed: Codex or Hermes turn interrupted
     working --> waiting: Notification (yêu cầu input)
     working --> waiting: Esc cancel (watchdog marker hoặc idle timeout)
     waiting --> error: Stop có lỗi
@@ -571,8 +576,11 @@ stateDiagram-v2
     [*] --> waiting: SessionStart startup/resume/clear (status=active + cờ)
     active --> active: SessionStart compact (giữa lượt — giữ nguyên trạng thái, không cờ)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
-    active --> waiting: Stop, không lỗi / Codex task_complete (cờ được đóng dấu lại)
-    active --> waiting: Codex turn_aborted (interrupted)
+    active --> waiting: Stop, không lỗi
+    active --> waiting: Codex / Hermes input request
+    active --> completed: Codex or Hermes turn completed
+    completed --> active: Codex or Hermes new turn
+    active --> abandoned: Codex or Hermes turn interrupted
     active --> waiting: Notification xin quyền (agent → waiting)
     active --> waiting: Esc cancel (watchdog marker hoặc idle timeout)
     active --> error: Stop, stop_reason=error
@@ -634,7 +642,6 @@ Hermes, CodeBuddy IDE / VS Code và DSH hiển thị phiên trực tiếp, trạ
 | `DASHBOARD_CODEX_HOME` | `CODEX_HOME` hoặc `~/.codex` | Thư mục gốc trạng thái Codex. Cài đặt lưu override, bật lại watcher và quét ngay. |
 | `DASHBOARD_CODEX_SYNC_MS` | `4000` | Poll an toàn rollout Codex. Hook và watcher vẫn hoạt động khi đặt `0`. |
 | `DASHBOARD_CODEX_MAX_ATTEMPTS` | `5` | Số lần thử cho một rollout không đọc được và không đổi, tính cả lần đầu. Thay đổi kích thước hoặc mtime đặt lại ngân sách; khi hết chỉ log một lần. |
-| `DASHBOARD_CODEX_HOOK_IDLE_SECONDS` | `60` | Hoàn tất phiên Codex chỉ có hook, như `codex exec --ephemeral`, khi `stop` đã báo kết thúc nhưng không nhận `SessionEnd`. Chỉ im lặng thì không đủ điều kiện. |
 | `DASHBOARD_TASK_SUMMARY_TTL_MS` | `2000` | Cửa sổ serve-stale cho tóm tắt tác vụ và `todo_snapshot`. Phần nối thêm được phân tích tăng dần; tăng quá 32 MiB sẽ bắt đầu lại từ phần đuôi mới. `0` phân tích mỗi lần nối. |
 | `DASHBOARD_SNAPSHOT_COMPRESS` | `1` | Đặt `0`, `false` hoặc `off` để dừng chuyển đổi gzip đã xác minh cho snapshot Claude/Cursor không hoạt động 24 giờ và đã mất nguồn. Cây nguồn không đọc được và snapshot Codex bị bỏ qua. |
 | `DASHBOARD_SNAPSHOT_MAX_AGE_DAYS` | chưa đặt | Lần lưu giữ tùy chọn mỗi sáu giờ cho phiên đã kết thúc cũ hơn tuổi này. Phiên bị cắt được tombstone; phiên được tiếp tục được bảo vệ. Xem trước bằng `ccam snapshots prune --days N` vì snapshot có thể là bản sao duy nhất. |
@@ -656,6 +663,8 @@ Hermes, CodeBuddy IDE / VS Code và DSH hiển thị phiên trực tiếp, trạ
 
 > [!IMPORTANT]
 > Máy chủ mặc định chỉ chạy trên loopback. Truy cập LAN cần `DASHBOARD_HOST`, `DASHBOARD_TOKEN` và giá trị `DASHBOARD_ALLOWED_HOSTS` tương ứng. Xem [`.env.example`](./.env.example) và [chính sách bảo mật](./.github/SECURITY.md).
+>
+> Khi trình duyệt yêu cầu mã truy cập, dán mã đã cấu hình và chọn **Mở bảng điều khiển**. Sau khi xác minh, trình duyệt sẽ nhớ mã cho địa chỉ này. Khi truy cập qua mạng lần đầu, bảng điều khiển hiển thị mọi nhà cung cấp và mở ngay trang đã chọn sau khi xác thực. Nếu trình duyệt đã lưu bộ lọc, chọn **Tất cả nhà cung cấp** ở đầu trang để bỏ bộ lọc.
 
 Bản sao Git định kỳ fetch remote chuẩn và so sánh nhánh mặc định với checkout hiện tại. Khi bị chậm hơn, terminal và UI hiển thị lệnh cập nhật thủ công chính xác. CCAM không bao giờ tự pull hay tự khởi động lại.
 
@@ -1670,7 +1679,7 @@ Khi khởi chạy, ứng dụng:
 
 ### Tải ứng dụng
 
-**Lựa chọn A, tải trình cài dựng sẵn (khuyến nghị).** Từ **[Releases → latest](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)**, công khai và không cần đăng nhập GitHub. CI tự động phát hành bản `vX.Y.Z` mới mỗi khi phiên bản trong `package.json` được tăng trên `master`, nên liên kết này luôn cung cấp build hiện tại:
+**Lựa chọn A, tải trình cài dựng sẵn (khuyến nghị).** Từ **[Bản phát hành upstream](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)**, công khai và không cần đăng nhập GitHub. CI tự động phát hành bản `vX.Y.Z` mới mỗi khi phiên bản trong `package.json` được tăng trên `master`, nên liên kết này luôn cung cấp build hiện tại:
 
 | Nền tảng | Tài nguyên | Ghi chú |
 | --- | --- | --- |
@@ -2272,7 +2281,7 @@ agent-dashboard/
 
 Mọi đóng góp đều được chào đón. Xem [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) để biết hướng dẫn đầy đủ.
 
-Mọi người đóng góp phải ký [Contributor License Agreement](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/CLA.md). Điều này được tự động áp dụng trên mỗi pull request bởi GitHub Action `🖋️ CLA Assistant`: lần đầu mở PR, bot yêu cầu bạn ký bằng cách bình luận `I have read the CLA Document and I hereby sign the CLA`. Kiểm tra trạng thái **CLA Assistant** của PR giữ màu đỏ cho tới khi hoàn tất, và một lần ký áp dụng cho mọi đóng góp về sau.
+Mọi người đóng góp phải ký [Contributor License Agreement](./CLA.md). Điều này được tự động áp dụng trên mỗi pull request bởi GitHub Action `🖋️ CLA Assistant`: lần đầu mở PR, bot yêu cầu bạn ký bằng cách bình luận `I have read the CLA Document and I hereby sign the CLA`. Kiểm tra trạng thái **CLA Assistant** của PR giữ màu đỏ cho tới khi hoàn tất, và một lần ký áp dụng cho mọi đóng góp về sau.
 
 ---
 

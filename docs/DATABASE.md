@@ -217,8 +217,8 @@ CREATE TABLE sessions (
 | `metadata` | TEXT | YES | JSON blob for extras (turn duration totals, thinking blocks, …). Codex sessions also carry `provider`, `transcript_path`, `cli_version`, `model_provider`, and `git`; a Codex run that never wrote a rollout to disk (`codex exec --ephemeral`) additionally carries `hook_only: true`, which the UI uses to explain the absent transcript. That flag and the hook-reconstructed events tagged `data.source = "hook"` are both removed if a real rollout is later linked to the session |
 | `card_prompt_preview` | TEXT | YES | Newline-separated, bounded card-only context containing the two newest distinct human prompts. Claude Code derives it from the shared transcript cache during hooks, imports, and watchdog sweeps; Codex reads equivalent durable `codex_user_message` events when list/detail responses are built. It is not a transcript copy: full conversation content remains in JSONL, and historical rows fall back to their main-agent task. |
 | `updated_at` | TEXT | NO | Bumped on every event for staleness detection |
-| `awaiting_input_since` | TEXT | YES | ISO 8601 stamp set when the session is **Waiting** (Claude Stop, SessionStart with source `startup`/`resume`/`clear`, permission Notification, watchdog user-interrupt/Esc recovery, or Codex `task_complete` / `turn_aborted`). NULL otherwise. A Claude SessionStart with source `compact` (auto-compaction fires mid-turn while Claude is working) leaves this column untouched, so a genuinely-active session is not mislabeled Waiting |
-| `awaiting_reason` | TEXT | YES | Why the row is waiting: `notification`, `stop`, `session_start`, or `interrupted`. Set/cleared in lock-step with `awaiting_input_since` (Claude SessionStart→`session_start`, Claude Stop and Codex `task_complete`→`stop`, permission/input Notification→`notification`, watchdog/Esc recovery and Codex `turn_aborted`→`interrupted`). NULL otherwise. Exception: a Claude `compact`-source SessionStart preserves the existing value (neither stamps `session_start` nor clears it) |
+| `awaiting_input_since` | TEXT | YES | ISO 8601 stamp set when the session is **Waiting** (Claude Stop, SessionStart with source `startup`/`resume`/`clear`, permission Notification, watchdog user-interrupt/Esc recovery, or an explicit Codex approval or choice request). NULL otherwise. A Claude SessionStart with source `compact` (auto-compaction fires mid-turn while Claude is working) leaves this column untouched, so a genuinely-active session is not mislabeled Waiting |
+| `awaiting_reason` | TEXT | YES | Why the row is waiting: `notification`, `stop`, `session_start`, or `interrupted`. Set/cleared in lock-step with `awaiting_input_since` (Claude SessionStart→`session_start`, Claude Stop→`stop`, permission/input Notification and Codex approval or choice→`notification`, watchdog/Esc recovery and Codex `turn_aborted`→`interrupted`). NULL otherwise. Exception: a Claude `compact`-source SessionStart preserves the existing value (neither stamps `session_start` nor clears it) |
 | `transcript_path` | TEXT | YES | Absolute path to the session's JSONL transcript. Written by `routes/hooks.js` on the first event that carries it (subsequent events no-op via a SQL guard) and read by the periodic compaction sweep — so the sweep touches only active session rows instead of scanning the entire `events` table for `json_extract(data,'$.transcript_path')`. Backfilled once from `events` by the `db.js` migration |
 | `source` | TEXT | NO | Data source this session was captured from. `'local'` for this machine's own Claude Code or Codex history (the default); otherwise the `remote_sources.id` of the remote SSH machine it was pulled from. Powers the `sources` query filter on `/api/sessions`, `/api/events`, `/api/agents`, `/api/stats`, and `/api/analytics`, and the `sources` facet on `/api/sessions/facets`. Indexed by `idx_sessions_source` |
 
@@ -233,8 +233,11 @@ stateDiagram-v2
     [*] --> waiting: SessionStart startup/resume/clear (status=active + awaiting_input_since)
     active --> active: SessionStart compact (mid-turn — state preserved)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
-    active --> waiting: Stop (non-error) / Permission Notification / Codex task_complete
-    active --> waiting: Codex turn_aborted (interrupted)
+    active --> waiting: Stop (non-error) / Permission Notification
+    active --> waiting: Codex / Hermes input request
+    active --> completed: Codex or Hermes turn completed
+    completed --> active: Codex or Hermes new turn
+    active --> abandoned: Codex or Hermes turn interrupted
     active --> waiting: Esc cancel (watchdog marker or idle timeout)
     active --> error: Stop (stop_reason=error)
     waiting --> completed: SessionEnd
@@ -292,8 +295,8 @@ CREATE TABLE agents (
 | `current_tool` | TEXT | YES | Tool currently running (cleared on `PostToolUse`) |
 | `parent_agent_id` | TEXT | YES | FK to the spawning agent for nested subagent trees (`ON DELETE SET NULL`). Set to the main agent at insert, then repointed to the true spawner by `reconcileSubagentParents` from each subagent transcript's Task tool result (`toolUseResult.agentId`), so subagents-of-subagents nest correctly instead of flattening under main |
 | `metadata` | TEXT | YES | JSON blob for extras. For subagents it carries `model` (the subagent's own model, issue #185) and `tokens` — an array of per-agent token buckets parsed from the subagent's transcript. The agent-list endpoints price `tokens` at the current rates to attach a per-agent `cost` (so a subagent card shows its OWN cost, not the session total). Empty `[]` means the subagent did no billable work; absent means its transcript wasn't available to parse |
-| `awaiting_input_since` | TEXT | YES | Mirrors the parent session's flag for the main agent, including Codex `task_complete` / `turn_aborted` waiting state. NULL on subagents |
-| `awaiting_reason` | TEXT | YES | Why the row is waiting: `notification`, `stop`, `session_start`, or `interrupted`. Set/cleared in lock-step with `awaiting_input_since`; for Codex, `task_complete` uses `stop` and `turn_aborted` uses `interrupted`. NULL on subagents |
+| `awaiting_input_since` | TEXT | YES | Mirrors the parent session's flag for the main agent, including pending Codex approval or choice requests. NULL on subagents |
+| `awaiting_reason` | TEXT | YES | Why the row is waiting: `notification`, `stop`, `session_start`, or `interrupted`. Set/cleared in lock-step with `awaiting_input_since`; for Codex, pending approval or choice uses `notification`. NULL on subagents |
 
 **Lifecycle:**
 
@@ -303,8 +306,11 @@ stateDiagram-v2
     Waiting --> Running: UserPromptSubmit / PreToolUse / Codex task_started / user_message
     Running --> Running: PreToolUse (set current_tool)
     Running --> Running: PostToolUse (increment tokens, cost)
-    Running --> Waiting: Stop (non-error) / Codex task_complete
-    Running --> Waiting: Codex turn_aborted (interrupted)
+    Running --> Waiting: Stop (non-error)
+    Running --> Waiting: Codex / Hermes input request
+    Running --> Completed: Codex or Hermes turn completed
+    Completed --> Running: Codex or Hermes new turn
+    Running --> Completed: Codex or Hermes turn interrupted
     Running --> Completed: SessionEnd/SubagentStop hook
     Running --> Failed: Error during processing
     Completed --> [*]
@@ -523,7 +529,7 @@ Startup corrects exact obsolete Astra/Sol seed values and adds the Fast long-con
 
 ### codex_ingest_state
 
-Durable append cursor for every Codex `rollout-*.jsonl`. It stores the byte offset, incomplete-line remainder, owning session id, and latest cumulative token snapshot. This makes simultaneous hook, `fs.watch`, and 4-second poll notifications idempotent: only newly appended complete JSONL records become events or token deltas. The latest persisted `codex_user_message`, `codex_task_started`, `codex_task_complete`, or `codex_turn_aborted` event also lets restart reconciliation restore the correct Working or Waiting card state without replaying the full rollout history.
+Durable append cursor for every Codex `rollout-*.jsonl`. It stores the byte offset, incomplete-line remainder, owning session id, and latest cumulative token snapshot. The final observed turn state and cursor advance commit together. Pending choice call IDs are stored in session metadata so a matching output can clear Waiting after a restart. The latest stored lifecycle event also lets upgrade reconciliation distinguish an observed `codex_turn_aborted` from a legacy idle guess.
 
 ### codex_tool_ingest_state
 
@@ -1034,7 +1040,7 @@ For API usage, see [docs/API.md](./API.md).
 
 ## Lifecycle providers
 
-`sessions.provider` also accepts `hermes`, `codebuddy`, and `dsh`. A namespaced session key contains the provider and the base64url-encoded native ID. `lifecycle_state` stores the current turn, phase, observed timestamp and pending request IDs. `lifecycle_receipts` stores processed event and previously opened turn keys. Both belong to the session and cascade on deletion. `lifecycle_streams` stores the identity, byte offset and boundary digest of a Hermes event log. `lifecycle_hermes_children` remembers proven child IDs observed in the stream or native state.
+`sessions.provider` also accepts `hermes`, `codebuddy`, and `dsh`. A namespaced session key contains the provider and the base64url-encoded native ID. `lifecycle_state` stores the current turn, phase, observed timestamp and pending request IDs. Hermes projects the finished phase to Completed and the blocked phase to Waiting. The next turn reuses the same durable session. `lifecycle_receipts` stores processed event and previously opened turn keys. Both belong to the session and cascade on deletion. `lifecycle_streams` stores the identity, byte offset and boundary digest of a Hermes event log. `lifecycle_hermes_children` remembers proven child IDs observed in the stream or native state.
 
 One transaction writes state, event receipts, dashboard rows, and the Hermes cursor when applicable. The existing WebSocket messages publish after the transaction commits.
 

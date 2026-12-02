@@ -1,8 +1,8 @@
-# Agent Dashboard for Claude Code, Cursor & Codex
+# Code Agent Monitor
 
 ### Real-time monitoring platform for Claude Code, Cursor & Codex agent activity 🚀
 
-A professional dashboard to track and visualize Claude Code, Cursor, and Codex agent sessions, tool usage, conversation history, cost, and subagent orchestration in real time. Built with Node.js, Express, React, and SQLite, it combines native hooks with provider-aware local transcript discovery.
+A local-first dashboard for Claude Code, Cursor, and Codex sessions, conversations, tool use, and cost, plus live lifecycle monitoring for Hermes, CodeBuddy IDE / VS Code, and DeepSeek DSH. See the [monitoring branch](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) and the [provider setup guide](./docs/LIFECYCLE_PROVIDERS.md). The fork builds on [Son Nguyen's original project](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), which publishes the upstream installers and marketplace.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -358,6 +358,8 @@ The dashboard covers the complete local agent lifecycle. Detailed operational co
 | **Self-hosted assets (no CDN)** | Fonts, scripts, Wiki Mermaid, and extension fallbacks are local. The app, landing page, and Wiki work offline without Google Fonts, jsDelivr, or other third-party asset requests. |
 | **Session splash screen** | A localized, once-per-browser-session greeting and node-graph animation appears opaque from first paint, lasts about 2.5 seconds, supports click-to-skip, and honors reduced motion. |
 
+For local Codex sessions, a finished turn moves the card to **Completed**. The next prompt returns that same card to **Active**. **Waiting** shows explicit approval requests or an unanswered Codex choice dialog. To detect approvals, reinstall the Codex hooks in **Settings → Hook Configuration** and trust the new hook in Codex. Local Hermes sessions follow the same turn-based status. The bundled Hermes plugin tracks each new prompt and supported clarification dialogs. The Agent Companion bridge tracks approvals and sees follow-up activity when it emits a new start, tool call or approval.
+
 > **Provider scope and homes:** Settings keeps the Claude-compatible (Claude Code + Cursor) / Codex / Both choice globally consistent. Claude Code and Codex homes remain editable without restarting the dashboard; Cursor is discovered automatically from `~/.cursor` or `DASHBOARD_CURSOR_HOME`.
 >
 > **Local safety boundaries:** Run Agent accepts any existing absolute working directory and canonicalizes it before use, so home and recent-project launches remain supported. Hosted webhook providers require HTTPS; generic and n8n targets may use HTTP for local/self-hosted receivers, and delivery never follows redirects.
@@ -374,8 +376,8 @@ The dashboard covers the complete local agent lifecycle. Detailed operational co
 ### 1. Install
 
 ```bash
-git clone https://github.com/hoangsonww/Claude-Code-Agent-Monitor.git
-cd Claude-Code-Agent-Monitor
+git clone --branch hermes/monitor https://github.com/bwpenguin/Code-Agent-Monitor.git
+cd Code-Agent-Monitor
 npm run setup
 ```
 
@@ -444,7 +446,7 @@ Creates 8 sample sessions, 23 agents, and 106 events so you can explore the UI i
 
 If you'd rather not keep a terminal open, install the optional **native desktop app**. It embeds the server in-process, adds a menu-bar / notification-area (tray) icon, and supports auto-start at login (macOS Login Items / Windows startup).
 
-The fastest path is to **download a pre-built installer** from the [latest GitHub Release](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest) (CI auto-publishes a `vX.Y.Z` whenever `package.json` is bumped on `master`):
+The fastest path is to **download a pre-built installer** from the [Upstream release](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest) (CI auto-publishes a `vX.Y.Z` whenever `package.json` is bumped on `master`):
 
 - **macOS** — grab `ClaudeCodeMonitor-<version>-arm64.dmg` (Apple Silicon) or `-x64.dmg` (Intel) and drag **Claude Code Monitor.app** into `/Applications`.
 - **Windows** — grab `ClaudeCodeMonitor-Setup-<version>-x64.exe` (installer) or `ClaudeCodeMonitor-<version>-x64-portable.exe` (no-install) and run it.
@@ -542,8 +544,11 @@ stateDiagram-v2
     [*] --> waiting: ensureSession (first hook)
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse (tool completed)
-    working --> waiting: Stop, non-error / Codex task_complete
-    working --> waiting: Codex turn_aborted (interrupted)
+    working --> waiting: Stop, non-error
+    working --> waiting: Codex / Hermes input request
+    working --> completed: Codex or Hermes turn completed
+    completed --> working: Codex or Hermes new turn
+    working --> completed: Codex or Hermes turn interrupted
     working --> waiting: Notification (input prompt)
     working --> waiting: Esc cancel (watchdog marker or idle timeout)
     waiting --> error: Stop with error
@@ -571,8 +576,11 @@ stateDiagram-v2
     [*] --> waiting: SessionStart startup/resume/clear (status=active + flag)
     active --> active: SessionStart compact (mid-turn — state preserved, no flag)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
-    active --> waiting: Stop, non-error / Codex task_complete (flag re-stamped)
-    active --> waiting: Codex turn_aborted (interrupted)
+    active --> waiting: Stop, non-error
+    active --> waiting: Codex / Hermes input request
+    active --> completed: Codex or Hermes turn completed
+    completed --> active: Codex or Hermes new turn
+    active --> abandoned: Codex or Hermes turn interrupted
     active --> waiting: Permission Notification (agent → waiting)
     active --> waiting: Esc cancel (watchdog marker or idle timeout)
     active --> error: Stop, stop_reason=error
@@ -634,7 +642,6 @@ Hermes, CodeBuddy IDE / VS Code, and DSH report live sessions, waits, and timeli
 | `DASHBOARD_CODEX_HOME` | `CODEX_HOME` or `~/.codex` | Codex state root. Settings persists an override, rearms watching, and scans immediately. |
 | `DASHBOARD_CODEX_SYNC_MS` | `4000` | Codex rollout safety poll. Hooks and watchers remain active when set to `0`. |
 | `DASHBOARD_CODEX_MAX_ATTEMPTS` | `5` | Attempts for one unchanged unreadable rollout, including the first. A size or mtime change resets the budget; exhaustion logs once. |
-| `DASHBOARD_CODEX_HOOK_IDLE_SECONDS` | `60` | Completes hook-only Codex sessions, such as `codex exec --ephemeral`, when a reported-finished `stop` never receives `SessionEnd`. Silence alone never qualifies. |
 | `DASHBOARD_TASK_SUMMARY_TTL_MS` | `2000` | Serve-stale window for task summaries and `todo_snapshot`. Appends parse incrementally; growth over 32 MiB restarts from a fresh tail. `0` parses every append. |
 | `DASHBOARD_SNAPSHOT_COMPRESS` | `1` | Set `0`, `false`, or `off` to stop verified gzip conversion of 24-hour-idle Claude/Cursor snapshots whose source disappeared. Unreadable source trees and Codex snapshots are skipped. |
 | `DASHBOARD_SNAPSHOT_MAX_AGE_DAYS` | unset | Optional six-hour retention pass for finished sessions older than this age. Pruned sessions are tombstoned; resumed sessions are protected. Preview with `ccam snapshots prune --days N` because the snapshot can be the only copy. |
@@ -656,6 +663,8 @@ Hermes, CodeBuddy IDE / VS Code, and DSH report live sessions, waits, and timeli
 
 > [!IMPORTANT]
 > The server is loopback-only by default. LAN access requires `DASHBOARD_HOST`, `DASHBOARD_TOKEN`, and matching `DASHBOARD_ALLOWED_HOSTS` values. See [`.env.example`](./.env.example) and [the security policy](./.github/SECURITY.md).
+>
+> When the browser prompts for an access token, paste the configured dashboard token and select **Open dashboard**. After verification, that browser remembers it for this dashboard address. For a first network visit, the dashboard shows all providers and goes directly to the requested page after authentication. If a browser has a saved provider filter, use **All providers** above the page to clear that filter.
 
 Git clones periodically fetch the canonical remote and compare its default branch with the current checkout. When behind, the terminal and UI show the exact manual update command. CCAM never pulls or restarts itself.
 
@@ -1687,7 +1696,7 @@ On launch the app:
 
 ### Get it
 
-**Option A — download a pre-built installer (recommended).** From **[Releases → latest](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)** (public, no GitHub sign-in). CI auto-publishes a new `vX.Y.Z` release whenever the version in `package.json` is bumped on `master`, so this link always serves the current build:
+**Option A — download a pre-built installer (recommended).** From **[Upstream release](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)** (public, no GitHub sign-in). CI auto-publishes a new `vX.Y.Z` release whenever the version in `package.json` is bumped on `master`, so this link always serves the current build:
 
 | Platform | Asset | Notes |
 | --- | --- | --- |
@@ -2318,7 +2327,7 @@ agent-dashboard/
 
 Contributions are welcome — see [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) for the full guide.
 
-All contributors must sign the [Contributor License Agreement](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/CLA.md). This is enforced automatically on every pull request by the `🖋️ CLA Assistant` GitHub Action: the first time you open a PR, a bot asks you to sign by commenting `I have read the CLA Document and I hereby sign the CLA`. The PR's **CLA Assistant** status check stays red until you do, and signing once covers all future contributions.
+All contributors must sign the [Contributor License Agreement](./CLA.md). This is enforced automatically on every pull request by the `🖋️ CLA Assistant` GitHub Action: the first time you open a PR, a bot asks you to sign by commenting `I have read the CLA Document and I hereby sign the CLA`. The PR's **CLA Assistant** status check stays red until you do, and signing once covers all future contributions.
 
 ---
 

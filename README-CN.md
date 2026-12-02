@@ -1,8 +1,8 @@
-# Claude Code、Cursor 与 Codex Agent Dashboard（Agent 监控面板）
+# Code Agent Monitor · Agent 监控面板
 
 ### Claude Code、Cursor 与 Codex Agent 活动实时监控平台 🚀
 
-专业的 Dashboard，用于实时追踪和可视化 Claude Code、Cursor 与 Codex Agent 会话、工具使用、对话历史、成本和子 Agent 编排。基于 Node.js、Express、React 和 SQLite，结合原生 Hook 与按提供方识别的本地 transcript 发现。
+本地优先的 Agent 监控面板，支持 Claude Code、Cursor 和 Codex 的会话、工具、对话与费用监控，以及 Hermes、CodeBuddy IDE / VS Code 和 DeepSeek DSH 的实时会话状态。参见[监控分支](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor)和[提供方接入指南](./docs/LIFECYCLE_PROVIDERS.md)。本 fork 基于 [Son Nguyen 的原项目](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)，安装包和插件市场由上游发布。
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-Agent_Monitoring-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -322,7 +322,7 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **命令面板** | `Cmd/Ctrl+K` 搜索最近命令、所有路由、实时服务端会话、页面操作、项目目录、子视图、筛选器、Settings、Agent Config、偏好、范围和语言。支持子序列排序、`>`/`@`/`#` 范围、完整键盘控制、已翻译标签、静默处理搜索失败，并且对破坏性操作只导航不执行。 |
 | **唯一快捷键** | `Cmd/Ctrl+K` 是 Dashboard 唯一的全局组合键，在输入框中也有效。移除多键导航可避免隐藏模式；Tabby 保留 `Cmd/Ctrl+B`。 |
 | **实时更新** | WebSocket 推送直接更新界面，无需轮询。 |
-| **自动发现** | Provider 信号自动创建会话和 Agent。Claude 在 `SessionStart` 时出现；Codex 在获得持久 ID 前显示临时的本地 Waiting 卡片，可安全接管已结束后恢复的线程，并且绝不把预身份卡片写入持久总量、分析、告警或通知。 |
+| **自动发现** | Provider 信号自动创建会话和 Agent。Claude 在 `SessionStart` 时出现；Codex 在获得持久 ID 前显示临时的本地 Active 卡片，可安全接管已结束后恢复的线程，并且绝不把预身份卡片写入持久总量、分析、告警或通知。 |
 | **历史导入** | 来自 `~/.claude/` 的 Claude Transcript 和来自 `~/.codex/sessions` 的 Codex rollout 使用各自的扫描与上传流程、共享的实时摄取计数和幂等写入。外部 Codex rollout 会保存快照，使源文件删除后对话仍可用。 |
 | **Subagent 层级** | Dashboard 和会话详情中的可折叠父子树会在子项活跃时自动展开。 |
 | **后台 Agent** | 后台 Subagent 会持续受跟踪，不会过早完成。 |
@@ -359,6 +359,8 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **自托管资源（无 CDN）** | 字体、脚本、Wiki Mermaid 和扩展回退全部位于本地。应用、Landing Page 和 Wiki 无需请求 Google Fonts、jsDelivr 或其他第三方资源即可离线工作。 |
 | **会话启动画面** | 每个浏览器会话显示一次的本地化问候和节点图动画从首帧起保持不透明，持续约 2.5 秒，支持点击跳过并遵循减少动态效果设置。 |
 
+本地 Codex 会话在本轮答完后进入 **已完成**。发送下一条消息后，同一张卡片回到 **活跃**。**等待中** 只显示明确的审批请求或尚未回答的 Codex 选择请求。要接收审批事件，请在 **设置 → Hook 配置** 中重新安装 Codex Hook，并在 Codex 中信任新增的 Hook。 本地 Hermes 会话也按回合显示状态。随项目提供的 Hermes 插件可追踪每条新消息和支持的澄清选择框。Agent Companion 桥接可追踪审批，续聊时由桥接发出的启动、工具调用或审批事件恢复活跃状态。
+
 > **Provider 范围和主目录：** Settings 在 Claude 兼容（Claude Code + Cursor）/ Codex / Both 之间保持全局一致。Claude Code 和 Codex 主目录无需重启 Dashboard 即可编辑；Cursor 自动从 `~/.cursor` 或 `DASHBOARD_CURSOR_HOME` 发现。
 >
 > **本地安全边界：** Run Agent 接受任意已存在的绝对工作目录，并在使用前进行规范化，因此仍支持从主目录和最近项目启动。托管 Webhook Provider 必须使用 HTTPS；generic 和 n8n 目标可为本地/自托管接收端使用 HTTP，且投递从不跟随重定向。
@@ -374,8 +376,8 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 ### 1. 安装
 
 ```bash
-git clone https://github.com/hoangsonww/Claude-Code-Agent-Monitor.git
-cd Claude-Code-Agent-Monitor
+git clone --branch hermes/monitor https://github.com/bwpenguin/Code-Agent-Monitor.git
+cd Code-Agent-Monitor
 npm run setup
 ```
 
@@ -418,6 +420,8 @@ npm run build && npm start
 
 > [!NOTE]
 > 服务器默认绑定 `127.0.0.1`（开箱即用不可从网络访问 —— GHSA-gr74-4xfh-6jw9）；如需在局域网暴露，请设置 `DASHBOARD_HOST` 和 `DASHBOARD_TOKEN`（设置后 `/api/*` 与 WebSocket 都需要该 token），并在 `DASHBOARD_ALLOWED_HOSTS` 中列出局域网主机名。参见 `.env.example` / `.github/SECURITY.md`。
+>
+> 浏览器显示令牌输入页时，粘贴已配置的看板令牌并点击 **进入看板**。验证成功后，浏览器会记住此看板地址的令牌。 首次通过局域网访问时，看板默认显示所有 Agent，验证令牌后直接打开所选页面。若浏览器保存了 Agent 筛选，点击页面上方的 **全部来源** 即可显示所有 Agent。
 
 ### 5. 可选：构建并运行本地 MCP 服务器
 
@@ -449,7 +453,7 @@ npm run seed
 
 如果你不想一直开着终端窗口，可以安装可选的**原生桌面应用**。它将 Express 服务器以进程内方式嵌入运行，提供菜单栏 / 通知区域（托盘）图标，并支持开机自启（macOS 登录项 / Windows 启动项）。
 
-最快的方式是从 [最新 GitHub Release](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest) **下载预构建的安装包**（每当 `master` 上的 `package.json` 版本号被提升时，CI 都会自动发布一个新的 `vX.Y.Z`）：
+最快的方式是从 [上游发布](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest) **下载预构建的安装包**（每当 `master` 上的 `package.json` 版本号被提升时，CI 都会自动发布一个新的 `vX.Y.Z`）：
 
 - **macOS** —— 下载 `ClaudeCodeMonitor-<version>-arm64.dmg`（Apple Silicon）或 `-x64.dmg`（Intel），并将 **Claude Code Monitor.app** 拖入 `/Applications`。
 - **Windows** —— 下载 `ClaudeCodeMonitor-Setup-<version>-x64.exe`（安装版）或 `ClaudeCodeMonitor-<version>-x64-portable.exe`（免安装版），然后运行它。
@@ -545,8 +549,11 @@ stateDiagram-v2
     [*] --> waiting: ensureSession(首个 hook)
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse(工具完成)
-    working --> waiting: Stop，非错误 / Codex task_complete
-    working --> waiting: Codex turn_aborted（中断）
+    working --> waiting: Stop，非错误
+    working --> waiting: Codex / Hermes input request
+    working --> completed: Codex or Hermes turn completed
+    completed --> working: Codex or Hermes new turn
+    working --> completed: Codex or Hermes turn interrupted
     working --> waiting: Notification（输入提示）
     working --> waiting: Esc 取消（看门狗：标记或空闲超时）
     waiting --> error: Stop 有错误
@@ -573,8 +580,11 @@ stateDiagram-v2
     [*] --> waiting: SessionStart startup/resume/clear(status=active + 标志)
     active --> active: SessionStart compact(回合中 — 保留状态,无标志)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
-    active --> waiting: Stop，非错误 / Codex task_complete（标志重新盖上）
-    active --> waiting: Codex turn_aborted（中断）
+    active --> waiting: Stop，非错误
+    active --> waiting: Codex / Hermes input request
+    active --> completed: Codex or Hermes turn completed
+    completed --> active: Codex or Hermes new turn
+    active --> abandoned: Codex or Hermes turn interrupted
     active --> waiting: 权限 Notification（Agent → waiting）
     active --> waiting: Esc 取消（看门狗：标记或空闲超时）
     active --> error: Stop, stop_reason=error
@@ -636,7 +646,6 @@ Hermes、CodeBuddy IDE / VS Code 和 DSH 支持实时会话、等待状态和事
 | `DASHBOARD_CODEX_HOME` | `CODEX_HOME` 或 `~/.codex` | Codex 状态根目录。Settings 会持久化覆盖值、重新启用监听并立即扫描。 |
 | `DASHBOARD_CODEX_SYNC_MS` | `4000` | Codex rollout 安全轮询。设为 `0` 时 Hook 和监听器仍保持活动。 |
 | `DASHBOARD_CODEX_MAX_ATTEMPTS` | `5` | 一个未变化且无法读取的 rollout 的尝试次数，包括首次尝试。大小或 mtime 变化会重置预算；耗尽时只记录一次。 |
-| `DASHBOARD_CODEX_HOOK_IDLE_SECONDS` | `60` | 当已报告结束的 `stop` 从未收到 `SessionEnd` 时，完成仅依赖 Hook 的 Codex 会话，例如 `codex exec --ephemeral`。单纯静默永远不会触发。 |
 | `DASHBOARD_TASK_SUMMARY_TTL_MS` | `2000` | 任务摘要和 `todo_snapshot` 的过期仍可服务窗口。追加内容会增量解析；增长超过 32 MiB 时会从新的尾部重新开始。`0` 会解析每次追加。 |
 | `DASHBOARD_SNAPSHOT_COMPRESS` | `1` | 设为 `0`、`false` 或 `off` 可停止对源文件已消失且闲置 24 小时的 Claude/Cursor 快照进行验证后的 gzip 转换。不可读的源树和 Codex 快照会跳过。 |
 | `DASHBOARD_SNAPSHOT_MAX_AGE_DAYS` | 未设置 | 可选的每 6 小时保留任务，清理超过该天数的已结束会话。被清理的会话会留下墓碑，恢复的会话受保护。由于快照可能是唯一副本，请先用 `ccam snapshots prune --days N` 预览。 |
@@ -1686,7 +1695,7 @@ flowchart LR
 
 ### 获取应用
 
-**方案 A：下载预构建安装包，推荐。** 从 **[Releases → latest](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)** 下载，无需登录 GitHub。每当 `master` 上 `package.json` 的版本提升时，CI 会自动发布新的 `vX.Y.Z`，因此该链接始终提供当前构建：
+**方案 A：下载预构建安装包，推荐。** 从 **[上游发布](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)** 下载，无需登录 GitHub。每当 `master` 上 `package.json` 的版本提升时，CI 会自动发布新的 `vX.Y.Z`，因此该链接始终提供当前构建：
 
 | 平台 | 资源 | 说明 |
 | --- | --- | --- |
@@ -2269,7 +2278,7 @@ agent-dashboard/
 
 欢迎贡献，请参阅 [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) 中的完整指南。
 
-所有贡献者都必须签署[贡献者许可协议](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/CLA.md)。每个 Pull Request 都会由 `🖋️ CLA Assistant` GitHub Action 自动检查。首次提交 PR 时，Bot 会要求通过评论 `I have read the CLA Document and I hereby sign the CLA` 完成签署。一次签署覆盖之后的全部贡献。
+所有贡献者都必须签署[贡献者许可协议](./CLA.md)。每个 Pull Request 都会由 `🖋️ CLA Assistant` GitHub Action 自动检查。首次提交 PR 时，Bot 会要求通过评论 `I have read the CLA Document and I hereby sign the CLA` 完成签署。一次签署覆盖之后的全部贡献。
 
 ---
 

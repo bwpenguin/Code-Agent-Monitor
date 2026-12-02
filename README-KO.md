@@ -1,8 +1,8 @@
-# Claude Code, Cursor & Codex용 에이전트 대시보드
+# Code Agent Monitor
 
 ### Claude Code, Cursor & Codex 에이전트 활동을 위한 실시간 모니터링 플랫폼 🚀
 
-Claude Code, Cursor, Codex 에이전트 세션, 도구 사용, 대화 기록, 비용 및 서브에이전트 오케스트레이션을 실시간으로 추적하는 전문 대시보드입니다. 네이티브 Hook과 공급자별 로컬 transcript 검색을 결합합니다.
+Claude Code, Cursor, Codex의 세션, 대화, 도구와 비용을 조회하고 Hermes, CodeBuddy IDE / VS Code, DeepSeek DSH의 세션 상태를 실시간으로 확인하는 로컬 대시보드입니다. [모니터링 브랜치](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor)와 [연동 가이드](./docs/LIFECYCLE_PROVIDERS.md)를 참조하세요. 이 포크는 [Son Nguyen의 원본 프로젝트](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)를 기반으로 하며, 설치 프로그램과 마켓플레이스는 업스트림에서 배포합니다.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-Agent_Monitoring-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -320,7 +320,7 @@ flowchart LR
 | **Command Palette** | `Cmd/Ctrl+K`로 최근 명령, 모든 경로, 실시간 서버 세션, 페이지 작업, 프로젝트 디렉터리, 하위 보기, 필터, Settings, Agent Config, 기본 설정, 범위, 언어를 검색합니다. 부분 수열 순위, `>`/`@`/`#` 범위, 전체 키보드 제어, 번역된 레이블, 조용한 검색 실패, 파괴적 작업에 대한 탐색 전용 처리를 지원합니다. |
 | **One Shortcut** | `Cmd/Ctrl+K`는 입력 필드 안을 포함한 대시보드 전체의 유일한 전역 조합입니다. 여러 키 탐색을 제거해 숨은 모드를 피하고, Tabby는 `Cmd/Ctrl+B`를 유지합니다. |
 | **Live Updates** | WebSocket push로 polling 없이 인터페이스를 업데이트합니다. |
-| **Auto-Discovery** | provider 신호로 세션과 Agent를 자동 생성합니다. Claude는 `SessionStart`에 나타나고, Codex는 영구 ID가 생기기 전 로컬 임시 Waiting 카드를 표시하며, 재개된 완료 스레드를 안전하게 인수합니다. ID 생성 전 카드는 영구 합계, 분석, 알림 규칙, 알림에 기록하지 않습니다. |
+| **Auto-Discovery** | provider 신호로 세션과 Agent를 자동 생성합니다. Claude는 `SessionStart`에 나타나고, Codex는 영구 ID가 생기기 전 로컬 임시 Active 카드를 표시하며, 재개된 완료 스레드를 안전하게 인수합니다. ID 생성 전 카드는 영구 합계, 분석, 알림 규칙, 알림에 기록하지 않습니다. |
 | **History Import** | `~/.claude/`의 Claude 트랜스크립트와 `~/.codex/sessions`의 Codex rollout은 provider별 스캔과 업로드 흐름, 공유 실시간 수집 계산, 멱등 쓰기를 사용합니다. 외부 Codex rollout은 스냅샷으로 보존되어 원본이 사라져도 대화가 남습니다. |
 | **Subagent Hierarchy** | Dashboard와 Session Detail의 접을 수 있는 부모-자식 트리는 자식이 활성인 동안 자동으로 펼쳐집니다. |
 | **Background Agents** | 백그라운드 Subagent를 조기 완료 처리하지 않고 계속 추적합니다. |
@@ -357,6 +357,8 @@ flowchart LR
 | **Self-hosted assets (no CDN)** | Font, script, Wiki Mermaid, extension fallback은 로컬입니다. App, landing page, Wiki는 Google Fonts, jsDelivr 또는 다른 third-party asset request 없이 offline으로 작동합니다. |
 | **Session splash screen** | 현지화된 browser session당 1회의 greeting과 node-graph animation이 first paint부터 불투명하게 나타나 약 2.5초 동안 유지됩니다. Click-to-skip을 지원하고 reduced motion을 준수합니다. |
 
+로컬 Codex 세션은 턴을 마치면 **완료**로 이동하고 다음 프롬프트를 보내면 같은 카드가 **활성**으로 돌아옵니다. **대기 중**에는 명시적인 승인 요청이나 응답하지 않은 Codex 선택창이 표시됩니다. 승인 이벤트를 받으려면 **설정 → 훅 구성**에서 Codex 훅을 다시 설치하고 Codex에서 새 훅을 신뢰하세요. 로컬 Hermes 세션에도 턴별 상태가 적용됩니다. 번들 Hermes 플러그인은 새 프롬프트와 지원되는 확인 대화상자를 추적합니다. Agent Companion 브리지는 승인을 추적하고 시작, 도구 호출 또는 승인 요청 이벤트를 받아 후속 활동을 표시합니다.
+
 > **Provider 범위와 home:** Settings는 Claude 호환(Claude Code + Cursor) / Codex / Both 선택을 앱 전체에서 일관되게 유지합니다. Claude Code와 Codex home은 대시보드를 재시작하지 않고 편집할 수 있으며, Cursor는 `~/.cursor` 또는 `DASHBOARD_CURSOR_HOME`에서 자동으로 검색됩니다.
 >
 > **로컬 안전 경계:** Run Agent는 존재하는 모든 절대 작업 디렉터리를 허용하고 사용 전에 경로를 canonicalize하므로 home과 최근 프로젝트 실행을 계속 지원합니다. Hosted webhook provider는 HTTPS가 필요합니다. Generic과 n8n target은 로컬 또는 self-hosted receiver에 HTTP를 사용할 수 있으며, 전달은 redirect를 따르지 않습니다.
@@ -373,8 +375,8 @@ flowchart LR
 ### 1. 설치
 
 ```bash
-git clone https://github.com/hoangsonww/Claude-Code-Agent-Monitor.git
-cd Claude-Code-Agent-Monitor
+git clone --branch hermes/monitor https://github.com/bwpenguin/Code-Agent-Monitor.git
+cd Code-Agent-Monitor
 npm run setup
 ```
 
@@ -446,7 +448,7 @@ npm run seed
 
 터미널을 계속 열어 두고 싶지 않다면 선택적 **네이티브 데스크톱 앱**을 설치하세요. 서버를 인프로세스로 임베드하고, 메뉴 바 / 알림 영역(트레이) 아이콘을 추가하며, 로그인 시 자동 시작(macOS 로그인 항목 / Windows 시작 프로그램)을 지원합니다.
 
-가장 빠른 방법은 [최신 GitHub Release](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)에서 **미리 빌드된 설치 파일을 다운로드**하는 것입니다(`master`에서 `package.json` 버전이 올라갈 때마다 CI가 `vX.Y.Z`를 자동 게시합니다):
+가장 빠른 방법은 [업스트림 릴리스](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)에서 **미리 빌드된 설치 파일을 다운로드**하는 것입니다(`master`에서 `package.json` 버전이 올라갈 때마다 CI가 `vX.Y.Z`를 자동 게시합니다):
 
 - **macOS** — `ClaudeCodeMonitor-<version>-arm64.dmg`(Apple Silicon) 또는 `-x64.dmg`(Intel)를 받아 **Claude Code Monitor.app**을 `/Applications`로 드래그하세요.
 - **Windows** — `ClaudeCodeMonitor-Setup-<version>-x64.exe`(설치 관리자) 또는 `ClaudeCodeMonitor-<version>-x64-portable.exe`(무설치)를 받아 실행하세요.
@@ -544,8 +546,11 @@ stateDiagram-v2
     [*] --> waiting: ensureSession (first hook)
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse (tool completed)
-    working --> waiting: Stop, non-error / Codex task_complete
-    working --> waiting: Codex turn_aborted (interrupted)
+    working --> waiting: Stop, non-error
+    working --> waiting: Codex / Hermes input request
+    working --> completed: Codex or Hermes turn completed
+    completed --> working: Codex or Hermes new turn
+    working --> completed: Codex or Hermes turn interrupted
     working --> waiting: Notification (input prompt)
     working --> waiting: Esc cancel (watchdog marker or idle timeout)
     waiting --> error: Stop with error
@@ -573,8 +578,11 @@ stateDiagram-v2
     [*] --> waiting: SessionStart startup/resume/clear (status=active + flag)
     active --> active: SessionStart compact (턴 도중 — 상태 유지, 플래그 없음)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
-    active --> waiting: Stop, non-error / Codex task_complete (flag re-stamped)
-    active --> waiting: Codex turn_aborted (interrupted)
+    active --> waiting: Stop, non-error
+    active --> waiting: Codex / Hermes input request
+    active --> completed: Codex or Hermes turn completed
+    completed --> active: Codex or Hermes new turn
+    active --> abandoned: Codex or Hermes turn interrupted
     active --> waiting: Permission Notification (agent → waiting)
     active --> waiting: Esc cancel (watchdog marker or idle timeout)
     active --> error: Stop, stop_reason=error
@@ -636,7 +644,6 @@ Hermes, CodeBuddy IDE / VS Code와 DSH의 실시간 세션, 대기 상태, 이�
 | `DASHBOARD_CODEX_HOME` | `CODEX_HOME` 또는 `~/.codex` | Codex 상태 root입니다. Settings에 override를 저장하면 watching을 다시 설정하고 즉시 스캔합니다. |
 | `DASHBOARD_CODEX_SYNC_MS` | `4000` | Codex rollout 안전 poll입니다. `0`으로 설정해도 Hook과 watcher는 계속 작동합니다. |
 | `DASHBOARD_CODEX_MAX_ATTEMPTS` | `5` | 변경되지 않고 읽을 수 없는 rollout 하나에 대한 시도 횟수이며 첫 시도를 포함합니다. Size나 mtime이 바뀌면 budget이 초기화되고, 모두 소진하면 한 번만 기록합니다. |
-| `DASHBOARD_CODEX_HOOK_IDLE_SECONDS` | `60` | 보고된 완료 `stop`이 `SessionEnd`를 받지 못했을 때 `codex exec --ephemeral` 같은 Hook-only Codex 세션을 완료합니다. 침묵만으로는 적용하지 않습니다. |
 | `DASHBOARD_TASK_SUMMARY_TTL_MS` | `2000` | Task summary와 `todo_snapshot`의 serve-stale window입니다. Append는 증분 파싱되고 32 MiB 이상 증가하면 새 tail에서 다시 시작합니다. `0`은 append마다 파싱합니다. |
 | `DASHBOARD_SNAPSHOT_COMPRESS` | `1` | 원본이 사라지고 24시간 동안 idle 상태인 Claude/Cursor snapshot의 검증된 gzip 변환을 중지하려면 `0`, `false`, `off`로 설정합니다. 읽을 수 없는 source tree와 Codex snapshot은 건너뜁니다. |
 | `DASHBOARD_SNAPSHOT_MAX_AGE_DAYS` | 미설정 | 이 기간보다 오래된 종료 세션에 대한 선택적 6시간 retention pass입니다. 정리된 세션은 tombstone 처리되고 재개된 세션은 보호됩니다. Snapshot이 유일한 복사본일 수 있으므로 `ccam snapshots prune --days N`으로 미리 확인하세요. |
@@ -658,6 +665,8 @@ Hermes, CodeBuddy IDE / VS Code와 DSH의 실시간 세션, 대기 상태, 이�
 
 > [!IMPORTANT]
 > 서버는 기본적으로 loopback에만 연결됩니다. LAN 접근에는 `DASHBOARD_HOST`, `DASHBOARD_TOKEN`, 일치하는 `DASHBOARD_ALLOWED_HOSTS` 값이 필요합니다. [`.env.example`](./.env.example)과 [보안 정책](./.github/SECURITY.md)을 참조하세요.
+>
+> 브라우저에 토큰 입력 화면이 나타나면 설정된 토큰을 붙여넣고 **대시보드 열기**를 선택하세요. 확인 후 브라우저가 이 주소의 토큰을 저장합니다. 네트워크에서 처음 접속하면 전체 제공자를 표시하고 인증 후 선택한 페이지를 바로 엽니다. 브라우저에 제공자 필터가 저장되어 있으면 페이지 위의 **모든 제공자**를 눌러 해제하세요.
 
 Git clone은 주기적으로 canonical remote를 fetch하고 기본 branch를 현재 checkout과 비교합니다. 뒤처지면 terminal과 UI가 정확한 수동 업데이트 명령을 표시합니다. CCAM은 스스로 pull하거나 재시작하지 않습니다.
 
@@ -1682,7 +1691,7 @@ flowchart LR
 
 ### 받는 방법
 
-**옵션 A — 사전 빌드된 설치 프로그램 다운로드(권장).** **[Releases → latest](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)**에서 받을 수 있습니다(공개, GitHub 로그인 불필요). `master`에서 `package.json`의 버전이 올라갈 때마다 CI가 새 `vX.Y.Z` 릴리스를 자동 게시하므로, 이 링크는 항상 현재 빌드를 제공합니다:
+**옵션 A — 사전 빌드된 설치 프로그램 다운로드(권장).** **[업스트림 릴리스](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)**에서 받을 수 있습니다(공개, GitHub 로그인 불필요). `master`에서 `package.json`의 버전이 올라갈 때마다 CI가 새 `vX.Y.Z` 릴리스를 자동 게시하므로, 이 링크는 항상 현재 빌드를 제공합니다:
 
 | 플랫폼 | 에셋 | 비고 |
 | --- | --- | --- |
@@ -2303,7 +2312,7 @@ agent-dashboard/
 
 기여를 환영합니다 — 전체 가이드는 [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)를 참조하십시오.
 
-모든 기여자는 [Contributor License Agreement](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/CLA.md)에 서명해야 합니다. 이는 `🖋️ CLA Assistant` GitHub Action에 의해 모든 풀 리퀘스트에서 자동으로 적용됩니다: 처음 PR을 열면 봇이 `I have read the CLA Document and I hereby sign the CLA`라고 댓글을 달아 서명하도록 요청합니다. 서명할 때까지 PR의 **CLA Assistant** 상태 검사는 빨간색으로 유지되며, 한 번 서명하면 이후의 모든 기여에 적용됩니다.
+모든 기여자는 [Contributor License Agreement](./CLA.md)에 서명해야 합니다. 이는 `🖋️ CLA Assistant` GitHub Action에 의해 모든 풀 리퀘스트에서 자동으로 적용됩니다: 처음 PR을 열면 봇이 `I have read the CLA Document and I hereby sign the CLA`라고 댓글을 달아 서명하도록 요청합니다. 서명할 때까지 PR의 **CLA Assistant** 상태 검사는 빨간색으로 유지되며, 한 번 서명하면 이후의 모든 기여에 적용됩니다.
 
 ---
 

@@ -231,7 +231,7 @@ describe("Codex process overlay lifecycle", () => {
     assert.equal(change.added.length, 1);
     assert.equal(change.removed.length, 0);
     assert.match(change.added[0].id, /^codex-process:4312:/);
-    assert.equal(change.added[0].awaiting_reason, "session_start");
+    assert.equal(change.added[0].awaiting_reason, null);
     assert.equal(JSON.parse(change.added[0].metadata).transient_process, true);
 
     const ordinarySessions = await requestJson("/api/sessions?status=active&providers=codex");
@@ -252,12 +252,12 @@ describe("Codex process overlay lifecycle", () => {
     assert.equal(transientSession.has_token_usage, false);
 
     const agents = await requestJson(
-      "/api/agents?status=waiting&providers=codex&include_transient=1"
+      "/api/agents?status=working&providers=codex&include_transient=1"
     );
     assert.equal(agents.status, 200);
     assert.ok(
       agents.body.agents.some((agent) => agent.session_id === change.added[0].id),
-      "the dashboard waiting-agent lane receives the same in-memory process"
+      "the dashboard working-agent lane receives the same in-memory process"
     );
 
     assert.deepEqual(
@@ -293,7 +293,7 @@ describe("Codex process overlay lifecycle", () => {
     );
 
     const remote = await requestJson(
-      "/api/agents?status=waiting&sources=remote-host&include_transient=1"
+      "/api/agents?status=working&sources=remote-host&include_transient=1"
     );
     assert.equal(
       remote.body.agents.some((agent) => agent.id.includes("codex-process:")),
@@ -351,7 +351,7 @@ describe("Codex process overlay lifecycle", () => {
       "Codex",
       "main",
       null,
-      "waiting",
+      "working",
       null,
       null,
       metadata
@@ -367,7 +367,7 @@ describe("Codex process overlay lifecycle", () => {
     );
 
     const agents = await requestJson(
-      "/api/agents?status=waiting&providers=codex&include_transient=1"
+      "/api/agents?status=working&providers=codex&include_transient=1"
     );
     assert.ok(agents.body.agents.some((agent) => agent.session_id === durableId));
     assert.equal(
@@ -420,18 +420,16 @@ describe("Codex process overlay lifecycle", () => {
       now: "2026-08-07T21:16:04.000Z",
     });
 
-    assert.equal(change.resumed.length, 1);
-    assert.equal(change.resumed[0].session.id, sessionId);
     assert.equal(change.removed.length, 1);
     assert.equal(change.removed[0].id, started.added[0].id);
     assert.equal(getCodexProcessSessions().length, 0);
 
     const resumedSession = stmts.getSession.get(sessionId);
     const resumedAgent = stmts.getAgent.get(agentId);
-    assert.equal(resumedSession.status, "active");
-    assert.equal(resumedSession.awaiting_reason, "session_start");
-    assert.equal(resumedAgent.status, "waiting");
-    assert.equal(resumedAgent.awaiting_reason, "session_start");
+    assert.equal(resumedSession.status, "completed");
+    assert.equal(resumedSession.awaiting_reason, null);
+    assert.equal(resumedAgent.status, "completed");
+    assert.equal(resumedAgent.awaiting_reason, null);
 
     db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
   });
@@ -502,7 +500,7 @@ describe("Codex process overlay lifecycle", () => {
 
     // A held rollout/writer lock only proves the thread is open. The rollout
     // owns the lifecycle of a turn that is still running.
-    assert.equal(change.resumed.length, 0);
+    assert.equal(change.added.length, 0);
     const agent = stmts.getAgent.get(agentId);
     assert.equal(agent.status, "working");
     assert.equal(agent.awaiting_input_since, null);
@@ -540,8 +538,8 @@ describe("Codex process overlay lifecycle", () => {
       metadata
     );
     const stoppedAt = "2026-08-07T21:10:00.000Z";
-    stmts.setSessionAwaitingInput.run(stoppedAt, "stop", sessionId);
-    stmts.setAgentAwaitingInput.run(stoppedAt, "stop", agentId);
+    stmts.setSessionAwaitingInput.run(stoppedAt, "notification", sessionId);
+    stmts.setAgentAwaitingInput.run(stoppedAt, "notification", agentId);
 
     const probe = { available: true, processes: [{ pid: 4802, cwd, sessionId }] };
     await refreshCodexProcessOverlay({ probe, now: "2026-08-07T21:16:04.000Z" });
@@ -550,105 +548,9 @@ describe("Codex process overlay lifecycle", () => {
     // "waiting since" drives the card's elapsed badge, so restamping it would
     // reset the timer on every probe and erase why the session is waiting.
     const agent = stmts.getAgent.get(agentId);
-    assert.equal(agent.awaiting_reason, "stop");
+    assert.equal(agent.awaiting_reason, "notification");
     assert.equal(agent.awaiting_input_since, stoppedAt);
-    assert.equal(stmts.getSession.get(sessionId).awaiting_reason, "stop");
-
-    db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
-  });
-
-  it("hints a resumed thread once, not on every probe tick", async () => {
-    const cwd = "/workspace/resumed-once";
-    const sessionId = "019fe333-3333-7250-b7d2-a4bdf6772d3f";
-    const agentId = `codex:${sessionId}`;
-    const timestamp = "2026-08-07T21:16:03.000Z";
-    const metadata = JSON.stringify({ provider: "codex", transcript_path: null });
-    stmts.insertCodexSession.run(
-      sessionId,
-      "Finished Codex session",
-      "completed",
-      cwd,
-      "gpt-5.6-luna",
-      "local",
-      timestamp,
-      timestamp,
-      metadata
-    );
-    stmts.insertAgent.run(
-      agentId,
-      sessionId,
-      "Codex",
-      "main",
-      null,
-      "completed",
-      null,
-      null,
-      metadata
-    );
-
-    const probe = { available: true, processes: [{ pid: 4803, cwd, sessionId }] };
-    const first = await refreshCodexProcessOverlay({ probe, now: "2026-08-07T21:16:04.000Z" });
-    assert.equal(first.resumed.length, 1);
-    assert.equal(stmts.getAgent.get(agentId).status, "waiting");
-
-    // Prove the hint is edge-triggered rather than re-applied per tick: put the
-    // agent back the way the resume picker found it, and the next tick with the
-    // same process must leave it alone.
-    stmts.updateAgent.run(null, "completed", null, null, null, null, agentId);
-    const second = await refreshCodexProcessOverlay({ probe, now: "2026-08-07T21:16:05.000Z" });
-    assert.equal(second.resumed.length, 0);
-    assert.equal(stmts.getAgent.get(agentId).status, "completed");
-
-    db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
-  });
-
-  it("hints a replacement process that reopens the same durable thread", async () => {
-    const cwd = "/workspace/resumed-replacement";
-    const sessionId = "019fe444-4444-7250-b7d2-a4bdf6772d3f";
-    const agentId = `codex:${sessionId}`;
-    const timestamp = "2026-08-07T21:16:03.000Z";
-    const metadata = JSON.stringify({ provider: "codex", transcript_path: null });
-    stmts.insertCodexSession.run(
-      sessionId,
-      "Reopened Codex session",
-      "completed",
-      cwd,
-      "gpt-5.6-luna",
-      "local",
-      timestamp,
-      timestamp,
-      metadata
-    );
-    stmts.insertAgent.run(
-      agentId,
-      sessionId,
-      "Codex",
-      "main",
-      null,
-      "completed",
-      null,
-      null,
-      metadata
-    );
-
-    const first = await refreshCodexProcessOverlay({
-      probe: { available: true, processes: [{ pid: 4804, cwd, sessionId }] },
-      now: "2026-08-07T21:16:04.000Z",
-    });
-    assert.equal(first.resumed.length, 1);
-
-    db.prepare("UPDATE sessions SET status = 'completed', ended_at = updated_at WHERE id = ?").run(
-      sessionId
-    );
-    stmts.updateAgent.run(null, "completed", null, null, null, timestamp, agentId);
-
-    const replacement = await refreshCodexProcessOverlay({
-      probe: { available: true, processes: [{ pid: 4805, cwd, sessionId }] },
-      now: "2026-08-07T21:17:04.000Z",
-    });
-    assert.equal(replacement.resumed.length, 1);
-    assert.equal(stmts.getSession.get(sessionId).status, "active");
-    assert.equal(stmts.getAgent.get(agentId).status, "waiting");
+    assert.equal(stmts.getSession.get(sessionId).awaiting_reason, "notification");
 
     db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
   });

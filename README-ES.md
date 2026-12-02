@@ -1,8 +1,8 @@
-# Panel de agentes para Claude Code, Cursor y Codex
+# Code Agent Monitor
 
 ### Plataforma de monitoreo en tiempo real para agentes Claude Code, Cursor y Codex 🚀
 
-Un panel profesional para rastrear sesiones, herramientas, historial de conversaciones, costos y subagentes de Claude Code, Cursor y Codex en tiempo real. Combina hooks nativos con detección local de transcripciones específica por proveedor.
+Panel local para consultar sesiones, conversaciones, herramientas y costos de Claude Code, Cursor y Codex, además del estado en vivo de Hermes, CodeBuddy IDE / VS Code y DeepSeek DSH. Consulta la [rama de monitorización](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) y la [guía de integración](./docs/LIFECYCLE_PROVIDERS.md). El fork se basa en [el proyecto original de Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), que publica los instaladores y el marketplace originales.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -357,6 +357,8 @@ El panel cubre todo el ciclo de vida de los agentes locales. Los contratos opera
 | **Recursos autoalojados (sin CDN)** | Las fuentes, scripts, Mermaid de Wiki y fallbacks de la extensión son locales. La aplicación, la página de inicio y Wiki funcionan sin conexión y sin solicitudes a Google Fonts, jsDelivr u otros recursos de terceros. |
 | **Pantalla inicial de sesión** | Un saludo localizado por sesión del navegador y una animación de gráfico de nodos aparecen opacos desde el primer render, duran unos 2.5 segundos, se pueden omitir con un clic y respetan la reducción de movimiento. |
 
+En las sesiones locales de Codex, la tarjeta pasa a **Completada** al terminar el turno y vuelve a **Activa** al enviar el siguiente mensaje. **En espera** muestra las solicitudes de aprobación o los diálogos de selección pendientes. Para detectar las aprobaciones, vuelve a instalar los hooks de Codex en **Configuración → Configuración de hooks** y marca el nuevo hook como confiable en Codex. Las sesiones locales de Hermes también usan estados por turno. El plugin de Hermes incluido sigue los mensajes nuevos y los diálogos de aclaración compatibles. El puente de Agent Companion sigue las aprobaciones y detecta la actividad posterior al recibir un inicio, una llamada de herramienta o una aprobación.
+
 > **Alcance y homes de los proveedores:** Configuración mantiene coherente en toda la aplicación la elección Claude-compatible (Claude Code + Cursor), Codex o Ambos. Los homes de Claude Code y Codex se pueden editar sin reiniciar el panel. Cursor se detecta automáticamente desde `~/.cursor` o `DASHBOARD_CURSOR_HOME`.
 >
 > **Límites de seguridad local:** Ejecutar agente acepta cualquier directorio de trabajo absoluto existente y lo canoniza antes de usarlo, por lo que se mantienen los inicios desde el home y proyectos recientes. Los proveedores de webhooks alojados exigen HTTPS. Los destinos generic y n8n pueden usar HTTP para receptores locales o autoalojados, y la entrega nunca sigue redirecciones.
@@ -373,8 +375,8 @@ El panel cubre todo el ciclo de vida de los agentes locales. Los contratos opera
 ### 1. Instalar
 
 ```bash
-git clone https://github.com/hoangsonww/Claude-Code-Agent-Monitor.git
-cd Claude-Code-Agent-Monitor
+git clone --branch hermes/monitor https://github.com/bwpenguin/Code-Agent-Monitor.git
+cd Code-Agent-Monitor
 npm run setup
 ```
 
@@ -443,7 +445,7 @@ Crea 8 sesiones de ejemplo, 23 agentes y 106 eventos para que puedas explorar la
 
 Si prefieres no mantener un terminal abierto, instala la **aplicación de escritorio nativa** opcional. Integra el servidor en el proceso, añade un icono en la barra de menús o el área de notificaciones (tray) y admite el inicio automático al entrar en macOS o Windows.
 
-La vía más rápida es **descargar un instalador precompilado** desde la [versión más reciente de GitHub](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest). CI publica automáticamente una `vX.Y.Z` cuando se incrementa `package.json` en `master`.
+La vía más rápida es **descargar un instalador precompilado** desde la [Versión del proyecto original](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest). CI publica automáticamente una `vX.Y.Z` cuando se incrementa `package.json` en `master`.
 
 - **macOS**: descarga `ClaudeCodeMonitor-<version>-arm64.dmg` (Apple Silicon) o `-x64.dmg` (Intel) y arrastra **Claude Code Monitor.app** a `/Applications`.
 - **Windows**: descarga `ClaudeCodeMonitor-Setup-<version>-x64.exe` (instalador) o `ClaudeCodeMonitor-<version>-x64-portable.exe` (sin instalación) y ejecútalo.
@@ -541,8 +543,11 @@ stateDiagram-v2
     [*] --> waiting: ensureSession (first hook)
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse (tool completed)
-    working --> waiting: Stop, non-error / Codex task_complete
-    working --> waiting: Codex turn_aborted (interrupted)
+    working --> waiting: Stop, non-error
+    working --> waiting: Codex / Hermes input request
+    working --> completed: Codex or Hermes turn completed
+    completed --> working: Codex or Hermes new turn
+    working --> completed: Codex or Hermes turn interrupted
     working --> waiting: Notification (input prompt)
     working --> waiting: Esc cancel (watchdog marker or idle timeout)
     waiting --> error: Stop with error
@@ -570,8 +575,11 @@ stateDiagram-v2
     [*] --> waiting: SessionStart startup/resume/clear (status=active + flag)
     active --> active: SessionStart compact (mid-turn — state preserved, no flag)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
-    active --> waiting: Stop, non-error / Codex task_complete (flag re-stamped)
-    active --> waiting: Codex turn_aborted (interrupted)
+    active --> waiting: Stop, non-error
+    active --> waiting: Codex / Hermes input request
+    active --> completed: Codex or Hermes turn completed
+    completed --> active: Codex or Hermes new turn
+    active --> abandoned: Codex or Hermes turn interrupted
     active --> waiting: Permission Notification (agent → waiting)
     active --> waiting: Esc cancel (watchdog marker or idle timeout)
     active --> error: Stop, stop_reason=error
@@ -633,7 +641,6 @@ Hermes, CodeBuddy IDE / VS Code y DSH muestran sesiones en directo, estados de e
 | `DASHBOARD_CODEX_HOME` | `CODEX_HOME` or `~/.codex` | Raíz del estado de Codex. Configuración conserva una sobreescritura, reactiva el watcher y explora de inmediato. |
 | `DASHBOARD_CODEX_SYNC_MS` | `4000` | Polling de seguridad para rollouts de Codex. Los hooks y watchers siguen activos cuando se configura en `0`. |
 | `DASHBOARD_CODEX_MAX_ATTEMPTS` | `5` | Intentos para un rollout ilegible sin cambios, incluido el primero. Un cambio de tamaño o mtime reinicia el presupuesto. El agotamiento solo se registra una vez. |
-| `DASHBOARD_CODEX_HOOK_IDLE_SECONDS` | `60` | Completa sesiones de Codex basadas solo en hooks, como `codex exec --ephemeral`, cuando un `stop` que informa finalización nunca recibe `SessionEnd`. El silencio por sí solo nunca es suficiente. |
 | `DASHBOARD_TASK_SUMMARY_TTL_MS` | `2000` | Ventana de servicio obsoleto para resúmenes de tareas y `todo_snapshot`. Las adiciones se analizan de forma incremental. El crecimiento por encima de 32 MiB reinicia desde una cola nueva. `0` analiza cada adición. |
 | `DASHBOARD_SNAPSHOT_COMPRESS` | `1` | Configura `0`, `false` u `off` para detener la conversión gzip verificada de snapshots de Claude o Cursor inactivos durante 24 horas cuyo origen desapareció. Se omiten árboles de origen ilegibles y snapshots de Codex. |
 | `DASHBOARD_SNAPSHOT_MAX_AGE_DAYS` | unset | Paso de retención opcional cada seis horas para sesiones finalizadas más antiguas que esta edad. Las sesiones eliminadas quedan marcadas y las reanudadas se protegen. Obtén una vista previa con `ccam snapshots prune --days N`, ya que el snapshot puede ser la única copia. |
@@ -655,6 +662,8 @@ Hermes, CodeBuddy IDE / VS Code y DSH muestran sesiones en directo, estados de e
 
 > [!IMPORTANT]
 > El servidor solo escucha en loopback de forma predeterminada. El acceso desde LAN requiere `DASHBOARD_HOST`, `DASHBOARD_TOKEN` y valores coincidentes de `DASHBOARD_ALLOWED_HOSTS`. Consulta [`.env.example`](./.env.example) y [la política de seguridad](./.github/SECURITY.md).
+>
+> Cuando el navegador solicite un token de acceso, pega el token configurado y elige **Abrir el panel**. Una vez validado, el navegador lo recordará para esta dirección. En la primera visita por red, el panel muestra todos los proveedores y abre la página solicitada después de validar el token. Si el navegador guardó un filtro, selecciona **Todos los proveedores** encima de la página para quitarlo.
 
 Los clones Git consultan periódicamente el remoto canónico y comparan su rama predeterminada con el checkout actual. Cuando hay retraso, el terminal y la interfaz muestran el comando manual exacto de actualización. CCAM nunca hace pull ni se reinicia.
 
@@ -1673,7 +1682,7 @@ Al iniciar la aplicación:
 
 ### Obtenerla
 
-**Opción A - descargar un instalador preconstruido (recomendado).** Desde **[Versiones → última](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)** (público, sin inicio de sesión en GitHub). CI publica automáticamente una nueva versión `vX.Y.Z` cada vez que la versión en `package.json` se actualiza en `master`, por lo que este enlace siempre sirve para la construcción actual:
+**Opción A - descargar un instalador preconstruido (recomendado).** Desde **[Versión del proyecto original](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/releases/latest)** (público, sin inicio de sesión en GitHub). CI publica automáticamente una nueva versión `vX.Y.Z` cada vez que la versión en `package.json` se actualiza en `master`, por lo que este enlace siempre sirve para la construcción actual:
 
 | Plataforma | Activo | Notas |
 | --- | --- | --- |
@@ -2299,7 +2308,7 @@ agent-dashboard/
 
 Las contribuciones son bienvenidas, consulte [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) para la guía completa.
 
-Todos los colaboradores deben firmar el [Acuerdo de Licencia del Colaborador](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/blob/master/CLA.md). Esto se aplica automáticamente en cada solicitud de extracción por la Acción de GitHub `🖋️ Asistente de CLA`: la primera vez que abres una PR, un bot te pide que firmes comentando `He leído el Documento de CLA y por la presente firmo el CLA`. El control de estado del **Asistente de CLA** de la PR permanece en rojo hasta que lo hagas, y firmar una vez cubre todas las contribuciones futuras.
+Todos los colaboradores deben firmar el [Acuerdo de Licencia del Colaborador](./CLA.md). Esto se aplica automáticamente en cada solicitud de extracción por la Acción de GitHub `🖋️ Asistente de CLA`: la primera vez que abres una PR, un bot te pide que firmes comentando `He leído el Documento de CLA y por la presente firmo el CLA`. El control de estado del **Asistente de CLA** de la PR permanece en rojo hasta que lo hagas, y firmar una vez cubre todas las contribuciones futuras.
 
 ---
 

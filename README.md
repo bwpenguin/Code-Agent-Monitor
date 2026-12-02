@@ -1,8 +1,10 @@
-# Agent Dashboard for Claude Code, Cursor & Codex
+# Code Agent Monitor
 
-### A local-first control room for AI coding agents
+### A local-first dashboard for AI coding agents
 
-Monitor Claude Code, Cursor, and Codex sessions in real time. Follow conversations and tools, inspect agent hierarchies, understand token usage and cost, analyze orchestration, and operate local agents from one responsive dashboard.
+Monitor Claude Code, Cursor, and Codex sessions alongside live lifecycle activity from Hermes, CodeBuddy IDE / VS Code, and DeepSeek DSH. The dashboard combines native hooks and local session logs.
+
+[GitHub repository](https://github.com/bwpenguin/Code-Agent-Monitor) · [Monitoring branch](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) · [Original project by Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)
 
 > [!TIP]
 > **Complete guides:** [English](./README-EN.md) · [中文](./README-CN.md) · [Tiếng Việt](./README-VN.md) · [한국어](./README-KO.md) · [Español](./README-ES.md)
@@ -85,8 +87,9 @@ Monitor Claude Code, Cursor, and Codex sessions in real time. Follow conversatio
 
 CCAM combines native hooks with provider-aware transcript discovery. It stays local by default and turns agent activity into a searchable, durable operational record.
 
-- **One live fleet:** Claude Code, Cursor, and Codex sessions appear in the same Dashboard, Sessions, Activity Feed, and Kanban views.
-- **Complete conversations:** Rendered Markdown, highlighted code, tool calls, command output, queued prompts, attachments, and provider-native titles; Cursor adopts a generated title only when ingestion metadata proves the current fallback is CCAM-owned.
+- **Live sessions:** View all connected providers together. The Kanban board groups them by Agent or session status. Hide a card or clear a column until new activity arrives.
+- **Codex and Hermes:** Finished turns move to Completed, pending approvals or supported choices show as Waiting, and the next turn reopens the same card. Codex Guardian review threads are filtered from live monitoring.
+- **Conversation history for Claude Code, Cursor, and Codex:** Rendered Markdown, highlighted code, tool calls, command output, queued prompts, attachments, and provider-native titles; Cursor adopts a generated title only when ingestion metadata proves the current fallback is CCAM-owned.
 - **Agent orchestration:** Parent-child trees, background agents, dynamic workflow runs, tool-flow graphs, concurrency, delegation, and compaction analysis.
 - **Cost and usage:** API-equivalent estimate details live behind the cost label's info icon; Cursor usage is counted once per generation against the concrete native model.
 - **Run and resume agents:** Launch Claude Code or Codex, stream output, send follow-ups, resume previous work, and reattach to background runs.
@@ -125,15 +128,17 @@ CCAM combines native hooks with provider-aware transcript discovery. It stays lo
 **Requirements:** Node.js 22.22 or newer and npm 9 or newer.
 
 ```bash
-git clone https://github.com/hoangsonww/Claude-Code-Agent-Monitor.git
-cd Claude-Code-Agent-Monitor
+git clone --branch hermes/monitor https://github.com/bwpenguin/Code-Agent-Monitor.git
+cd Code-Agent-Monitor
 npm run setup
 npm run dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173). `npm run setup` installs the root, client, and VS Code extension dependencies, builds the MCP server, and links the `ccam` CLI. On first launch, follow the dashboard prompt to install hooks for the providers you select, or run `npm run install-hooks` manually.
 
-For production, run `npm run build && npm start` and open [http://localhost:4820](http://localhost:4820).
+For production, run `npm run build`, then `npm start` and open [http://localhost:4820](http://localhost:4820). To view the dashboard from another computer, configure `DASHBOARD_HOST`, `DASHBOARD_ALLOWED_HOSTS`, and `DASHBOARD_TOKEN` as shown in [`.env.example`](./.env.example). Enter the token in the browser's access form. The first network visit displays all connected providers.
+
+See the [provider setup guide](./docs/LIFECYCLE_PROVIDERS.md) for Hermes, CodeBuddy, and DSH.
 
 Before an upgrade that may recount usage, capture and compare read-only cost snapshots:
 
@@ -158,7 +163,7 @@ Keep these TSV files private because they contain session identifiers and owners
 
 ## Extensions and automation
 
-CCAM ships **14 plugins**, **66 plugin skills**, **18 Claude subagents**, **34 Claude commands**, and **77 total repository skills** across Claude Code and Codex formats.
+CCAM ships **14 plugins**, **66 plugin skills**, **18 Claude subagents**, **34 Claude commands**, and **77 total repository skills** across Claude Code and Codex formats. The upstream project publishes the marketplace under its original repository name.
 
 ```bash
 claude plugin marketplace add hoangsonww/Claude-Code-Agent-Monitor
@@ -173,8 +178,8 @@ The `ccam` CLI and local MCP server expose sessions, agents, events, transcripts
 - **Hermes, CodeBuddy IDE / VS Code and DSH monitoring:** [Provider setup](./docs/LIFECYCLE_PROVIDERS.md)
 - **Complete product and operational reference:** [README-EN.md](./README-EN.md)
 - **Documentation index:** [docs/README.md](./docs/README.md)
-- **Task-oriented handbook:** [GitHub Wiki](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/wiki)
-- **Localized product tour:** [Static Wiki](https://hoangsonww.github.io/Claude-Code-Agent-Monitor/wiki/)
+- **Upstream handbook:** [GitHub Wiki](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/wiki)
+- **Upstream product tour:** [Static Wiki](https://hoangsonww.github.io/Claude-Code-Agent-Monitor/wiki/)
 - **Architecture:** [ARCHITECTURE.md](./ARCHITECTURE.md)
 - **CLI:** [docs/CLI.md](./docs/CLI.md)
 - **REST and OpenAPI:** [docs/API.md](./docs/API.md)
@@ -195,8 +200,8 @@ See the [security policy](./.github/SECURITY.md) and [full configuration referen
 ## Contributing and support
 
 - Read the [contributing guide](./.github/CONTRIBUTING.md).
-- Report bugs through [GitHub Issues](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/issues).
-- Ask questions and share ideas in [GitHub Discussions](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/discussions).
+- See the [fork repository](https://github.com/bwpenguin/Code-Agent-Monitor) and [monitoring branch](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) for changes to this edition.
+- Share upstream questions in [the original project's Discussions](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/discussions).
 - Follow the [Code of Conduct](./.github/CODE_OF_CONDUCT.md).
 
 ## License

@@ -10,7 +10,6 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const Database = require("better-sqlite3");
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "ccam-codex-ingest-"));
 process.env.DASHBOARD_DB_PATH = path.join(TMP, "dashboard.db");
@@ -83,7 +82,7 @@ it("tool/token appends avoid full prompt history while later prompts still dedup
     assert.equal(tokens[0].output_tokens, 5);
     assert.equal(stmts.getSession.get(id).card_prompt_preview, before.card_prompt_preview);
     assert.equal(JSON.parse(stmts.getSession.get(id).metadata).turn_count, 1);
-    assert.equal(stmts.getAgent.get(`codex:${id}`).status, "waiting");
+    assert.equal(stmts.getAgent.get(`codex:${id}`).status, "completed");
     assert.equal(ingestCodexTranscript(file).changed, false);
   } finally {
     db.prepare = prepare;
@@ -143,7 +142,15 @@ function record(type, payload) {
 function writeLiveThread(thread) {
   const statePath = path.join(process.env.DASHBOARD_CODEX_HOME, "state_5.sqlite");
   fs.mkdirSync(path.dirname(statePath), { recursive: true });
-  const state = new Database(statePath);
+  const state = (() => {
+    try {
+      const Database = require("better-sqlite3");
+      return new Database(statePath);
+    } catch {
+      const { DatabaseSync } = require("node:sqlite");
+      return new DatabaseSync(statePath);
+    }
+  })();
   state.exec(`
     CREATE TABLE IF NOT EXISTS threads (
       id TEXT PRIMARY KEY,
@@ -441,80 +448,94 @@ describe("Codex rollout ingestor", () => {
     );
   });
 
-  it("maps task completion, resumed work, and interrupted work to Claude-equivalent card states", () => {
+  it("completes a finished turn and reuses the same session for the next prompt", () => {
     append(record("event_msg", { type: "task_complete" }));
-    ingestCodexTranscript(ROLLOUT);
-    let session = stmts.getSession.get(SESSION_ID);
-    let agent = stmts.getAgent.get(`codex:${SESSION_ID}`);
-    assert.equal(session.status, "active", "a finished turn keeps the session resumable");
-    assert.equal(session.awaiting_reason, "stop");
-    assert.equal(agent.status, "waiting");
-    assert.equal(agent.awaiting_reason, "stop");
+    const finished = ingestCodexTranscript(ROLLOUT);
+    assert.equal(finished.session.status, "completed");
+    assert.equal(finished.session.awaiting_reason, null);
+    assert.equal(finished.agent.status, "completed");
 
-    append(record("event_msg", { type: "user_message", message: "Continue the session" }));
-    append(record("event_msg", { type: "task_started" }));
-    ingestCodexTranscript(ROLLOUT);
-    session = stmts.getSession.get(SESSION_ID);
-    agent = stmts.getAgent.get(`codex:${SESSION_ID}`);
-    assert.equal(session.awaiting_input_since, null);
-    assert.equal(agent.status, "working");
-    assert.equal(agent.awaiting_input_since, null);
-    assert.equal(
-      agent.task,
-      "Continue the session",
-      "the newest human prompt replaces stale card text"
+    append(
+      record("response_item", {
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: "Continue the session" }],
+        internal_chat_message_metadata_passthrough: {
+          content_item_kinds: ["user.text"],
+          turn_id: "follow-up",
+        },
+      })
     );
-    assert.equal(
-      stmts.listSessions.all(20, 0).find((row) => row.id === SESSION_ID).prompt_preview,
-      "Track my Codex session\nContinue the session",
-      "Codex cards keep the last two human turns so terse follow-ups retain context"
-    );
+    const continued = ingestCodexTranscript(ROLLOUT);
+    assert.equal(continued.session.id, finished.session.id);
+    assert.equal(continued.session.status, "active");
+    assert.equal(continued.session.ended_at, null);
+    assert.equal(continued.agent.status, "working");
+    assert.equal(continued.agent.ended_at, null);
 
     append(record("event_msg", { type: "turn_aborted" }));
-    ingestCodexTranscript(ROLLOUT);
-    session = stmts.getSession.get(SESSION_ID);
-    agent = stmts.getAgent.get(`codex:${SESSION_ID}`);
-    assert.equal(session.status, "active");
-    assert.equal(session.awaiting_reason, "interrupted");
-    assert.equal(agent.status, "waiting");
-    assert.equal(agent.awaiting_reason, "interrupted");
+    const interrupted = ingestCodexTranscript(ROLLOUT);
+    assert.equal(interrupted.session.status, "abandoned");
+    assert.equal(interrupted.session.awaiting_reason, null);
+  });
 
-    // Simulate a dashboard restart from a pre-fix cursor: the terminal event
-    // is already recorded, but its old card state lacks awaiting markers.
-    stmts.clearSessionAwaitingInput.run(SESSION_ID);
-    stmts.clearAgentAwaitingInput.run(`codex:${SESSION_ID}`);
-    stmts.updateAgent.run(null, "working", null, null, null, null, `codex:${SESSION_ID}`);
-    const repaired = reconcileCodexSessionLiveness();
-    assert.equal(repaired.length, 1);
-    assert.equal(stmts.getSession.get(SESSION_ID).awaiting_reason, "interrupted");
-    assert.equal(stmts.getAgent.get(`codex:${SESSION_ID}`).status, "waiting");
-
-    // A silent working turn has no completed-turn record to reconcile. The
-    // short test threshold models the production 90-second conservative
-    // fallback and ensures cards cannot remain Active forever after Codex
-    // stops writing.
+  it("waits for a structured choice until the matching rollout response arrives", () => {
     append(record("event_msg", { type: "task_started" }));
-    ingestCodexTranscript(ROLLOUT);
-    const staleAt = new Date(Date.now() - 1_000);
-    db.prepare("UPDATE sessions SET updated_at = ? WHERE id = ?").run(
-      staleAt.toISOString(),
-      SESSION_ID
+    append(
+      record("response_item", {
+        type: "function_call",
+        name: "request_user_input",
+        call_id: "choice-1",
+        arguments: "{}",
+      })
     );
-    fs.utimesSync(ROLLOUT, staleAt, staleAt);
-    const idleRepaired = reconcileCodexSessionLiveness({ workingIdleMs: 1 });
-    assert.equal(idleRepaired.length, 1);
-    assert.equal(stmts.getSession.get(SESSION_ID).awaiting_reason, "interrupted");
-    assert.equal(stmts.getAgent.get(`codex:${SESSION_ID}`).status, "waiting");
+    const waiting = ingestCodexTranscript(ROLLOUT);
+    assert.equal(waiting.session.status, "active");
+    assert.equal(waiting.session.awaiting_reason, "notification");
+    assert.equal(waiting.agent.status, "waiting");
+
+    append(
+      record("response_item", { type: "function_call_output", call_id: "other", output: "{}" })
+    );
+    assert.equal(ingestCodexTranscript(ROLLOUT).agent.status, "waiting");
+    reconcileCodexSessionLiveness();
+    assert.equal(stmts.getAgent.get(waiting.agent.id).status, "waiting");
+
+    append(
+      record("response_item", { type: "function_call_output", call_id: "choice-1", output: "{}" })
+    );
+    const answered = ingestCodexTranscript(ROLLOUT);
+    assert.equal(answered.session.awaiting_reason, null);
+    assert.equal(answered.agent.status, "working");
+  });
+
+  it("reconciles the old waiting marker from an already-ingested completed turn", () => {
+    const since = new Date().toISOString();
+    stmts.reactivateSession.run(SESSION_ID);
+    stmts.setSessionAwaitingInput.run(since, "stop", SESSION_ID);
+    stmts.setAgentAwaitingInput.run(since, "stop", `codex:${SESSION_ID}`);
+    const repaired = reconcileCodexSessionLiveness().find(
+      ({ session }) => session.id === SESSION_ID
+    );
+    assert.equal(repaired.session.status, "completed");
+    assert.equal(repaired.session.ended_at, since);
+    assert.equal(repaired.agent.awaiting_reason, null);
+    assert.equal(
+      reconcileCodexSessionLiveness().some(({ session }) => session.id === SESSION_ID),
+      false
+    );
   });
 
   it("applies SessionEnd immediately even when no additional rollout line exists", () => {
+    append(record("event_msg", { type: "task_started" }));
+    ingestCodexTranscript(ROLLOUT);
     const result = ingestCodexHook(ROLLOUT, "SessionEnd");
     assert.equal(result.changed, true);
     assert.equal(stmts.getSession.get(SESSION_ID).status, "completed");
     assert.equal(stmts.getAgent.get(`codex:${SESSION_ID}`).status, "completed");
   });
 
-  it("creates a Waiting card directly from SessionStart before Codex flushes a rollout", () => {
+  it("creates an Active card directly from SessionStart before Codex flushes a rollout", () => {
     const sessionId = "019fd06f-f70e-7420-922e-16bf51732ce6";
     const rollout = path.join(
       process.env.DASHBOARD_CODEX_HOME,
@@ -536,8 +557,8 @@ describe("Codex rollout ingestor", () => {
     assert.equal(started.session.id, sessionId);
     assert.equal(started.session.model, "gpt-5.6-terra");
     assert.equal(started.session.transcript_path, null);
-    assert.equal(started.session.awaiting_reason, "session_start");
-    assert.equal(stmts.getAgent.get(`codex:${sessionId}`).status, "waiting");
+    assert.equal(started.session.awaiting_reason, null);
+    assert.equal(stmts.getAgent.get(`codex:${sessionId}`).status, "working");
 
     fs.mkdirSync(path.dirname(rollout), { recursive: true });
     fs.writeFileSync(
@@ -562,7 +583,7 @@ describe("Codex rollout ingestor", () => {
     );
   });
 
-  it("creates a Waiting card from Codex's live-thread state when SessionStart is delayed", () => {
+  it("creates an Active card from Codex's live-thread state when SessionStart is delayed", () => {
     const sessionId = "019fd086-d75c-7a91-9743-2788d849c223";
     const rollout = path.join(
       process.env.DASHBOARD_CODEX_HOME,
@@ -590,8 +611,8 @@ describe("Codex rollout ingestor", () => {
     assert.equal(started[0].session.id, sessionId);
     assert.equal(started[0].session.model, "gpt-5.6-terra");
     assert.equal(started[0].session.transcript_path, null);
-    assert.equal(started[0].session.awaiting_reason, "session_start");
-    assert.equal(stmts.getAgent.get(`codex:${sessionId}`).status, "waiting");
+    assert.equal(started[0].session.awaiting_reason, null);
+    assert.equal(stmts.getAgent.get(`codex:${sessionId}`).status, "working");
     assert.equal(syncCodexStateSessions().length, 0, "the live-thread scan is idempotent");
 
     fs.mkdirSync(path.dirname(rollout), { recursive: true });
@@ -824,7 +845,7 @@ describe("Codex rollout ingestor", () => {
       });
       assert.equal(started.created, true);
       assert.equal(started.session.transcript_path, null);
-      assert.equal(started.session.awaiting_reason, "session_start");
+      assert.equal(started.session.awaiting_reason, null);
 
       const prompted = ingestCodexHook(null, "UserPromptSubmit", {
         ...base,
@@ -864,9 +885,9 @@ describe("Codex rollout ingestor", () => {
         hook_event_name: "Stop",
         last_assistant_message: "DONE",
       });
-      assert.equal(stopped.session.status, "active");
-      assert.equal(stopped.session.awaiting_reason, "stop");
-      assert.equal(stmts.getAgent.get(`codex:${EPHEMERAL_ID}`).status, "waiting");
+      assert.equal(stopped.session.status, "completed");
+      assert.equal(stopped.session.awaiting_reason, null);
+      assert.equal(stmts.getAgent.get(`codex:${EPHEMERAL_ID}`).status, "completed");
 
       const ended = ingestCodexHook(null, "SessionEnd", {
         ...base,
@@ -966,35 +987,30 @@ describe("Codex rollout ingestor", () => {
       );
     });
 
-    it("retires a hook-only session whose Stop was never answered by SessionEnd", () => {
+    it("keeps a permission request waiting until the matching tool reports back", () => {
       const sessionId = "01a04200-2222-7000-8000-222222222222";
-      ingestCodexHook(null, "SessionStart", {
-        session_id: sessionId,
-        transcript_path: null,
-        cwd: "/workspace/lost-sessionend",
-        hook_event_name: "SessionStart",
-      });
-      ingestCodexHook(null, "Stop", {
-        session_id: sessionId,
-        transcript_path: null,
-        hook_event_name: "Stop",
-        last_assistant_message: "done",
-      });
-      assert.equal(stmts.getSession.get(sessionId).status, "active");
+      const hook = (name, data = {}) =>
+        ingestCodexHook(null, name, {
+          session_id: sessionId,
+          cwd: "/workspace/approval",
+          ...data,
+        });
+      assert.equal(hook("SessionStart").session.awaiting_reason, null);
+      const pending = hook("PermissionRequest", { tool_name: "Bash" });
+      assert.equal(pending.session.awaiting_reason, "notification");
+      assert.equal(pending.agent.status, "waiting");
+      assert.equal(hook("PostToolUse", { tool_name: "Edit" }).agent.status, "waiting");
+      assert.equal(hook("PreToolUse", { tool_name: "Bash" }).agent.status, "waiting");
+      assert.equal(hook("PostToolUse", { tool_name: "Bash" }).agent.status, "working");
 
-      // Inside the idle window the card is left alone.
-      assert.equal(
-        reconcileCodexSessionLiveness({ hookOnlyIdleMs: 60_000 }).some(
-          (result) => result.session.id === sessionId
-        ),
-        false
-      );
-      assert.equal(stmts.getSession.get(sessionId).status, "active");
-
-      const repaired = reconcileCodexSessionLiveness({ hookOnlyIdleMs: 0 });
-      assert.ok(repaired.some((result) => result.session.id === sessionId));
-      assert.equal(stmts.getSession.get(sessionId).status, "completed");
-      assert.equal(stmts.getAgent.get(`codex:${sessionId}`).status, "completed");
+      const finished = hook("Stop");
+      assert.equal(finished.session.status, "completed");
+      assert.equal(hook("SessionStart").session.status, "completed");
+      assert.equal(hook("PostToolUse", { tool_name: "Bash" }).session.status, "completed");
+      const continued = hook("UserPromptSubmit", { prompt: "Continue" });
+      assert.equal(continued.session.id, sessionId);
+      assert.equal(continued.session.status, "active");
+      assert.equal(continued.session.ended_at, null);
     });
 
     // The reason silence alone can never be the trigger: a rollout-less run
@@ -1019,7 +1035,7 @@ describe("Codex rollout ingestor", () => {
       assert.equal(stmts.getAgent.get(`codex:${sessionId}`).status, "working");
 
       // Even with the window fully elapsed, a working turn is untouchable.
-      const swept = reconcileCodexSessionLiveness({ hookOnlyIdleMs: 0, workingIdleMs: 10_000_000 });
+      const swept = reconcileCodexSessionLiveness();
       assert.equal(
         swept.some((result) => result.session.id === sessionId),
         false
@@ -1037,37 +1053,6 @@ describe("Codex rollout ingestor", () => {
         tool_response: "built",
       });
       assert.equal(stmts.getSession.get(sessionId).status, "active");
-    });
-
-    it("does not promote the idle-working guess into a terminal state", () => {
-      const sessionId = "01a04202-4444-7000-8000-444444444444";
-      ingestCodexHook(null, "SessionStart", {
-        session_id: sessionId,
-        transcript_path: null,
-        cwd: "/workspace/silent-turn",
-        hook_event_name: "SessionStart",
-      });
-      ingestCodexHook(null, "PreToolUse", {
-        session_id: sessionId,
-        transcript_path: null,
-        hook_event_name: "PreToolUse",
-        tool_name: "Bash",
-        tool_input: { command: "sleep 600" },
-      });
-
-      // The 90 s idle-working heuristic parks it in Waiting/interrupted. That
-      // is the dashboard's own inference, not something Codex reported, so it
-      // must never cascade into `completed`.
-      reconcileCodexSessionLiveness({ workingIdleMs: 0, hookOnlyIdleMs: 0 });
-      assert.equal(stmts.getSession.get(sessionId).awaiting_reason, "interrupted");
-      assert.equal(stmts.getSession.get(sessionId).status, "active");
-
-      reconcileCodexSessionLiveness({ workingIdleMs: 0, hookOnlyIdleMs: 0 });
-      assert.equal(
-        stmts.getSession.get(sessionId).status,
-        "active",
-        "an interrupted guess never becomes a terminal state on its own"
-      );
     });
 
     it("still records the turn when the main agent row is missing", () => {
@@ -1184,7 +1169,7 @@ describe("Codex rollout ingestor", () => {
       await new Promise((resolve) => server.close(resolve));
     });
 
-    it("leaves a rollout-backed session out of the hook-only fallback", () => {
+    it("retains the completed state of a rollout-backed session across reconciliation", () => {
       // Build the session this asserts on rather than relying on one an earlier
       // test happened to leave behind — otherwise it can pass simply because no
       // rollout-backed session exists.
@@ -1209,14 +1194,14 @@ describe("Codex rollout ingestor", () => {
       );
       ingestCodexTranscript(rollout);
       const before = stmts.getSession.get(sessionId);
-      assert.equal(before.status, "active");
+      assert.equal(before.status, "completed");
       assert.ok(before.transcript_path, "the fixture is genuinely rollout-backed");
 
-      reconcileCodexSessionLiveness({ hookOnlyIdleMs: 0 });
+      reconcileCodexSessionLiveness();
 
       const after = stmts.getSession.get(sessionId);
-      assert.equal(after.status, "active", "a rollout-backed session is never hook-reaped");
-      assert.notEqual(stmts.getAgent.get(`codex:${sessionId}`).status, "completed");
+      assert.equal(after.status, "completed");
+      assert.equal(stmts.getAgent.get(`codex:${sessionId}`).status, "completed");
     });
   });
 });

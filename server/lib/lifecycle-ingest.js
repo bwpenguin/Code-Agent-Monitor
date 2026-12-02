@@ -93,7 +93,7 @@ function reduce(event, state, sessionId) {
   const currentTurn = state?.turn_id ?? null;
   if (state && timestamp < state.observed_ms) return null;
   const activeTurn = phase === "working" || phase === "blocked";
-  const closed = phase === "closed" || phase === "closed_error";
+  const closed = ["closed", "closed_error", "closed_interrupt"].includes(phase);
 
   const implicitStart =
     (action === "step" || action === "wait") &&
@@ -115,7 +115,9 @@ function reduce(event, state, sessionId) {
   const pending = JSON.parse(state?.pending ?? "[]");
   switch (action) {
     case "open":
-      return !state || closed ? { turn: null, phase: "idle", pending: [] } : null;
+      return !state || (closed && provider !== "hermes")
+        ? { turn: null, phase: "idle", pending: [] }
+        : null;
     case "step":
       return activeTurn ? { turn: currentTurn, phase, pending } : null;
     case "wait":
@@ -140,14 +142,75 @@ function reduce(event, state, sessionId) {
       return activeTurn || (provider === "hermes" && phase === "finished")
         ? { turn: currentTurn, phase: action, pending: [] }
         : null;
-    case "close":
-      return state && !closed
-        ? { turn: currentTurn, phase: phase === "error" ? "closed_error" : "closed", pending: [] }
-        : null;
+    case "close": {
+      if (!state || closed) return null;
+      let nextPhase = "closed";
+      if (phase === "error") nextPhase = "closed_error";
+      if (provider === "hermes" && phase === "interrupt") nextPhase = "closed_interrupt";
+      return { turn: currentTurn, phase: nextPhase, pending: [] };
+    }
     default:
       return null;
   }
 }
+
+function projectLifecycleStatus(provider, phase) {
+  const hermes = provider === "hermes";
+  const sessionStatus =
+    phase === "closed" || (hermes && phase === "finished")
+      ? "completed"
+      : phase === "error" || phase === "closed_error"
+        ? "error"
+        : hermes && (phase === "interrupt" || phase === "closed_interrupt")
+          ? "abandoned"
+          : "active";
+  const reason =
+    sessionStatus !== "active"
+      ? null
+      : phase === "blocked"
+        ? "notification"
+        : hermes
+          ? null
+          : ({ idle: "session_start", finished: "stop", interrupt: "interrupted" }[phase] ?? null);
+  const agentStatus =
+    sessionStatus === "active"
+      ? reason
+        ? "waiting"
+        : "working"
+      : sessionStatus === "abandoned"
+        ? "completed"
+        : sessionStatus;
+  return { sessionStatus, agentStatus, reason };
+}
+
+// Upgrade the persisted presentation without inventing a new Hermes event.
+const legacyHermesStatuses = db.prepare(
+  `SELECT s.id, ls.phase, ls.observed_ms
+   FROM lifecycle_state ls JOIN sessions s ON s.id = ls.session_id
+   WHERE s.provider = 'hermes' AND s.source = 'local' AND (
+     (ls.phase IN ('finished', 'interrupt') AND s.awaiting_reason IN ('stop', 'interrupted'))
+     OR (ls.phase = 'idle' AND s.status = 'active' AND s.awaiting_reason = 'session_start')
+   )`
+);
+const repairHermesSession = db.prepare(
+  `UPDATE sessions SET status = ?, ended_at = ?, awaiting_reason = NULL, awaiting_input_since = NULL
+   WHERE id = ?`
+);
+const repairHermesAgent = db.prepare(
+  `UPDATE agents SET status = ?, ended_at = ?, awaiting_reason = NULL, awaiting_input_since = NULL
+   WHERE id = ? AND session_id = ?`
+);
+
+const reconcileHermesTurnStatuses = db.transaction(() =>
+  legacyHermesStatuses.all().map(({ id, phase, observed_ms }) => {
+    const { sessionStatus, agentStatus } = projectLifecycleStatus("hermes", phase);
+    const ended = sessionStatus === "active" ? null : new Date(observed_ms).toISOString();
+    const agentId = id + ":main";
+    repairHermesSession.run(sessionStatus, ended, id);
+    repairHermesAgent.run(agentStatus, ended, agentId, id);
+    return { session: stmts.getSession.get(id), agent: stmts.getAgent.get(agentId) };
+  })
+);
 
 function writeLifecycleEvent(event) {
   const sessionId = storageId(event);
@@ -171,22 +234,16 @@ function writeLifecycleEvent(event) {
   if (!next) return null;
 
   const timestamp = new Date(event.timestamp).toISOString();
-  const sessionStatus =
-    next.phase === "closed"
-      ? "completed"
-      : ["error", "closed_error"].includes(next.phase)
-        ? "error"
-        : "active";
-  const agentStatus =
-    next.phase === "working" ? "working" : sessionStatus === "active" ? "waiting" : sessionStatus;
-  const reason =
-    { idle: "session_start", blocked: "notification", finished: "stop", interrupt: "interrupted" }[
-      next.phase
-    ] ?? null;
+  const { sessionStatus, agentStatus, reason } = projectLifecycleStatus(event.provider, next.phase);
   const since = reason
     ? (session?.awaiting_reason === reason ? session.awaiting_input_since : null) || timestamp
     : null;
-  const ended = sessionStatus === "active" ? null : timestamp;
+  const ended =
+    sessionStatus === "active"
+      ? null
+      : event.provider === "hermes" && event.action === "close" && session?.status === sessionStatus
+        ? session.ended_at || timestamp
+        : timestamp;
   const label = LIFECYCLE_PROVIDERS[event.provider];
   const name = label + " · " + event.sessionId.slice(0, 12);
   putSession.run(
@@ -270,6 +327,7 @@ module.exports = {
   ingestLifecycle,
   normalizeLifecycleEvent,
   publishLifecycle,
+  reconcileHermesTurnStatuses,
   storageId,
   writeLifecycleEvent,
 };

@@ -27,5 +27,16 @@
   "costEstimate": "Ước tính chi phí tương đương API, không phải phí thuê bao.",
   "costScope": "Nguồn: {{sources}} · Sản phẩm: {{providers}}",
   "costIncomplete": "Ước tính chưa đầy đủ: một số mức sử dụng chưa có giá phù hợp ({{models}}).",
-  "reviewRates": "Xem giá"
+  "reviewRates": "Xem giá",
+  "access": {
+    "dashboard": "Bảng điều khiển Agent",
+    "title": "Nhập mã truy cập bảng điều khiển",
+    "instructions": "Dán mã truy cập do quản trị viên cung cấp. Trình duyệt sẽ lưu mã sau khi xác minh.",
+    "token": "Mã truy cập",
+    "connect": "Mở bảng điều khiển",
+    "checking": "Đang xác minh quyền truy cập…",
+    "invalid": "Mã truy cập không hợp lệ. Hãy kiểm tra và thử lại.",
+    "unavailable": "Không thể xác minh quyền truy cập. Kiểm tra bảng điều khiển đang chạy rồi thử lại.",
+    "retry": "Thử lại"
+  }
 }

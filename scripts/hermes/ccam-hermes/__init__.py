@@ -90,5 +90,7 @@ def register(ctx):
     ctx.register_hook("pre_tool_call", lambda **data: _emit("step", **data))
     ctx.register_hook("pre_approval_request", lambda **data: _approval("wait", **data))
     ctx.register_hook("post_approval_response", lambda **data: _approval("resume", **data))
+    ctx.register_hook("on_human_input_request", lambda **data: _approval("wait", **data))
+    ctx.register_hook("on_human_input_resolved", lambda **data: _approval("resume", **data))
     ctx.register_hook("on_session_end", _finish)
     ctx.register_hook("on_session_finalize", lambda **data: _emit("close", **data))

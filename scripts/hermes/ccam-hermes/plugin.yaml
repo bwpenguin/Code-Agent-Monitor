@@ -1,5 +1,5 @@
 name: ccam-hermes
-version: 1.0.0
+version: 1.1.0
 description: Reports Hermes session and turn lifecycle metadata to Code Agent Monitor.
 author: Code Agent Monitor
 provides_hooks:
@@ -8,5 +8,7 @@ provides_hooks:
   - pre_tool_call
   - pre_approval_request
   - post_approval_response
+  - on_human_input_request
+  - on_human_input_resolved
   - on_session_end
   - on_session_finalize

@@ -218,6 +218,7 @@ import { CommandPalette } from "./CommandPalette";
 import { Tabby } from "./Tabby/Tabby";
 import { ActionToast } from "./ActionToast";
 import { PaletteActionProvider, usePaletteAction } from "./PaletteActionProvider";
+import { isLocalDashboardAddress, useDataScope } from "../lib/dataScope";
 
 /** Props for {@link Layout}. */
 interface LayoutProps {
@@ -249,6 +250,8 @@ function LayoutActions({ onToggleSidebar }: { onToggleSidebar: () => void }) {
 export function Layout({ wsConnected }: LayoutProps) {
   const { t } = useTranslation("nav");
   const [collapsed, setCollapsed] = useState(loadCollapsed);
+  const [scope, setScope] = useDataScope();
+  const showNetworkScope = !isLocalDashboardAddress() && scope.provider !== "both";
 
   /** Collapse or expand the sidebar and remember the choice in localStorage. */
   const toggle = useCallback(() => {
@@ -286,6 +289,21 @@ export function Layout({ wsConnected }: LayoutProps) {
             creating a scroll container, so descendant `position: sticky`
             elements (e.g. the Settings page TOC) still pin to the window. */}
           <div className="p-5 lg:p-6 max-w-full overflow-x-clip">
+            {showNetworkScope && (
+              <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-400">
+                <span>
+                  {t("settings:display.title")} ·{" "}
+                  {scope.provider === "codex" ? "Codex" : "Claude Code + Cursor"}
+                </span>
+                <button
+                  type="button"
+                  className="btn-ghost py-1 text-accent"
+                  onClick={() => setScope({ ...scope, provider: "both" })}
+                >
+                  {t("settings:display.both")}
+                </button>
+              </div>
+            )}
             <Outlet />
           </div>
         </main>

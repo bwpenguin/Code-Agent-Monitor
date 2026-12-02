@@ -228,6 +228,7 @@ import { BrowserRouter, Routes, Route, useLocation } from "react-router";
 import { useCallback } from "react";
 import { Layout } from "./components/Layout";
 import { DocumentTitle } from "./components/DocumentTitle";
+import { DashboardAccess } from "./components/DashboardAccess";
 import { SplashScreen } from "./components/SplashScreen";
 import { Dashboard } from "./pages/Dashboard";
 import { KanbanBoard } from "./pages/KanbanBoard";
@@ -244,6 +245,7 @@ import { useWebSocket } from "./hooks/useWebSocket";
 import { useNotifications } from "./hooks/useNotifications";
 import { useSoundCues } from "./hooks/useSoundCues";
 import { eventBus } from "./lib/eventBus";
+import { isLocalDashboardAddress } from "./lib/dataScope";
 import type { WSMessage } from "./lib/types";
 
 /**
@@ -252,10 +254,11 @@ import type { WSMessage } from "./lib/types";
  * fallback: developer documentation must never be obscured by onboarding.
  *
  * @param pathname - Current location path.
- * @returns False for API reference paths, true elsewhere.
+ * @param hostname - Dashboard hostname in the browser.
+ * @returns True for local dashboard routes.
  */
-export function shouldShowOnboarding(pathname: string): boolean {
-  return !pathname.startsWith("/api/");
+export function shouldShowOnboarding(pathname: string, hostname?: string): boolean {
+  return !pathname.startsWith("/api/") && isLocalDashboardAddress(hostname);
 }
 
 /** Renders first-run onboarding only on dashboard routes. */
@@ -269,6 +272,14 @@ function DashboardOnboarding() {
  * @returns Routed dashboard UI inside `BrowserRouter`.
  */
 export default function App() {
+  return (
+    <DashboardAccess>
+      <DashboardApp />
+    </DashboardAccess>
+  );
+}
+
+function DashboardApp() {
   /** Forward every WebSocket message to the app-wide event bus. */
   const onMessage = useCallback((msg: WSMessage) => {
     eventBus.publish(msg);

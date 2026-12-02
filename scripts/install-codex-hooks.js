@@ -14,6 +14,7 @@ const HOOK_TYPES = [
   "SessionStart",
   "UserPromptSubmit",
   "PreToolUse",
+  "PermissionRequest",
   "PostToolUse",
   "Stop",
   "SessionEnd",

@@ -737,7 +737,7 @@ router.post("/hide", (req, res) => {
     .map(({ session_id }) => session_id);
 
   if (
-    (provider === "codex" || status === "waiting") &&
+    (provider === "codex" || status === "active") &&
     (!sources || sources.includes("local")) &&
     (!providers || providers.includes("codex"))
   ) {

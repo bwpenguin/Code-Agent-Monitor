@@ -21,7 +21,7 @@ delete process.env.DASHBOARD_TOKEN_FILE;
 const { createApp } = require("../index");
 const { initWebSocket, closeWebSocket } = require("../websocket");
 const { db, stmts } = require("../db");
-const { storageId } = require("../lib/lifecycle-ingest");
+const { reconcileHermesTurnStatuses, storageId } = require("../lib/lifecycle-ingest");
 const { pollHermesEvents } = require("../lib/hermes-lifecycle");
 const { codeBuddyEvent } = require("../../scripts/codebuddy-hook-handler");
 const { mergeCodeBuddyHooks } = require("../../scripts/install-codebuddy-hooks");
@@ -154,13 +154,88 @@ test("Hermes tails complete records, filters exact child IDs and resumes after a
       line(parent("end"))
   );
   assert.equal(await poll(), 2);
-  assert.equal(session("hermes", "local-parent").awaiting_reason, "stop");
+  const finished = session("hermes", "local-parent");
+  assert.equal(finished.status, "completed");
+  assert.equal(finished.awaiting_reason, null);
+  assert.ok(finished.ended_at);
   const next = parent("step", { tool: "run" });
   writeFileSync(file, line(next));
   assert.equal(await poll(), 1);
-  assert.equal(session("hermes", "local-parent").awaiting_reason, null);
+  const continued = session("hermes", "local-parent");
+  assert.equal(continued.id, finished.id);
+  assert.equal(continued.status, "active");
+  assert.equal(continued.ended_at, null);
+  assert.equal(continued.awaiting_reason, null);
   assert.equal(await poll(), 0);
   native.close();
+});
+
+test("Hermes waits only for pending input and reuses a completed card on the next prompt", async () => {
+  const sid = "hermes-turn-status";
+  const emit = (action, fields = {}) =>
+    ingest({
+      provider: "hermes",
+      session_id: sid,
+      action,
+      timestamp_ms: tick(),
+      ...fields,
+    });
+  const get = () => session("hermes", sid);
+  assert.equal(await emit("open"), true);
+  assert.equal(get().status, "active");
+  assert.equal(get().awaiting_reason, null);
+  await emit("start", { turn_id: "first" });
+  await emit("wait", { request_id: "approval" });
+  await emit("wait", { request_id: "choice" });
+  const since = get().awaiting_input_since;
+  assert.equal(get().awaiting_reason, "notification");
+  await emit("resume", { request_id: "approval" });
+  assert.equal(get().awaiting_input_since, since);
+  await emit("resume", { request_id: "choice" });
+  assert.equal(get().awaiting_reason, null);
+  await emit("finish", { turn_id: "first" });
+  const completed = get();
+  assert.equal(completed.status, "completed");
+  assert.equal(stmts.getAgent.get(completed.id + ":main").status, "completed");
+  const page = await fetch(
+    origin + "/api/sessions?monitoring=true&provider=hermes&status=completed"
+  );
+  assert.ok((await page.json()).sessions.some(({ id }) => id === completed.id));
+  await emit("close");
+  assert.equal(await emit("open"), false);
+  assert.equal(get().ended_at, completed.ended_at);
+  assert.equal(await emit("start", { turn_id: "next" }), true);
+  assert.equal(get().id, completed.id);
+  assert.equal(get().status, "active");
+  assert.equal(get().ended_at, null);
+  await emit("interrupt", { turn_id: "next" });
+  assert.equal(get().status, "abandoned");
+  assert.equal(get().awaiting_reason, null);
+  await emit("close");
+  assert.equal(get().status, "abandoned");
+});
+
+test("Hermes upgrades previous waiting rows without revealing hidden sessions or creating events", async () => {
+  const sid = "hermes-old-wait";
+  for (const action of ["start", "finish"]) {
+    await ingest({ provider: "hermes", session_id: sid, action, timestamp_ms: tick() });
+  }
+  const before = session("hermes", sid);
+  stmts.hideMonitoredSession.run(before.id);
+  stmts.reactivateSession.run(before.id);
+  stmts.setSessionAwaitingInput.run(before.ended_at, "stop", before.id);
+  stmts.setAgentAwaitingInput.run(before.ended_at, "stop", before.id + ":main");
+  const oldRow = session("hermes", sid);
+  const history = stmts.listEventsBySession.all(before.id);
+  const [repair] = reconcileHermesTurnStatuses();
+  assert.equal(repair.session.status, "completed");
+  assert.equal(repair.session.ended_at, before.ended_at);
+  assert.equal(repair.session.updated_at, oldRow.updated_at);
+  assert.equal(repair.session.awaiting_reason, null);
+  assert.equal(repair.agent.awaiting_reason, null);
+  assert.ok(stmts.isMonitorSessionHidden.get(before.id));
+  assert.deepEqual(stmts.listEventsBySession.all(before.id), history);
+  assert.deepEqual(reconcileHermesTurnStatuses(), []);
 });
 
 test("CodeBuddy handles unanswered question payloads and merges its own settings entries only", async () => {

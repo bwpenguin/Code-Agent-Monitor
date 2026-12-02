@@ -350,7 +350,7 @@ describe("POST /api/import/scan-path happy path", () => {
         "external Codex imports must persist outside the temporary/source directory"
       );
       assert.ok(fs.existsSync(session.transcript_path));
-      assert.equal(stmts.getAgent.get(`codex:${CODEX_SESSION}`).status, "waiting");
+      assert.equal(stmts.getAgent.get(`codex:${CODEX_SESSION}`).status, "completed");
 
       const tokens = stmts.getTokensBySession.all(CODEX_SESSION);
       assert.equal(tokens.length, 1);

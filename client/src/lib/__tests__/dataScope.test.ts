@@ -201,6 +201,24 @@ describe("dataScope store", () => {
     expect(m.activeSourcesParam()).toBeNull();
   });
 
+  it("includes every provider by default on LAN while keeping explicit browser filters", async () => {
+    vi.stubGlobal("location", new URL("http://192.0.2.10:4820/kanban"));
+    try {
+      const firstVisit = await freshModule();
+      expect(firstVisit.getScope().provider).toBe("both");
+      expect(firstVisit.activeProvidersParam()).toBeNull();
+
+      const savedWithoutProvider = await freshModule({ mode: "local" });
+      expect(savedWithoutProvider.activeSourcesParam()).toBe("local");
+      expect(savedWithoutProvider.activeProvidersParam()).toBeNull();
+
+      const savedWithProvider = await freshModule({ mode: "all", provider: "codex" });
+      expect(savedWithProvider.activeProvidersParam()).toBe("codex");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("activeSourcesParam maps each mode correctly", async () => {
     const m = await freshModule();
     m.setScope({ mode: "all", selected: [] });

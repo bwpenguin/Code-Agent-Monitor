@@ -5762,7 +5762,7 @@ paths:
       tags:
         - Agents
       summary: List agents
-      description: 'Returns durable agents, most recent first. Filters are applied with precedence rather than composition: when `session_id` is supplied it wins and returns every agent for that session (ignoring `status` and pagination); otherwise a `status` filter returns paginated agents in that lifecycle state; otherwise all agents are returned paginated. `limit` defaults to 10000 when not a positive integer. The optional `include_transient=true` dashboard overlay prepends local pre-identity Codex main-agent cards only to the first `status=waiting` page without a `session_id`; those cards are never persisted, priced, or included in analytics/history. Read-only, no side effects. Each agent''s `metadata` is returned as a raw JSON-encoded string, not a parsed object.'
+      description: 'Returns durable agents, most recent first. Filters are applied with precedence rather than composition: when `session_id` is supplied it wins and returns every agent for that session (ignoring `status` and pagination); otherwise a `status` filter returns paginated agents in that lifecycle state; otherwise all agents are returned paginated. `limit` defaults to 10000 when not a positive integer. The optional `include_transient=true` dashboard overlay prepends local pre-identity Codex main-agent cards only to the first `status=working` page without a `session_id`; those cards are never persisted, priced, or included in analytics/history. Read-only, no side effects. Each agent''s `metadata` is returned as a raw JSON-encoded string, not a parsed object.'
       operationId: listAgents
       parameters:
         - $ref: '#/components/parameters/MonitoringQuery'
@@ -5777,7 +5777,7 @@ paths:
           schema:
             type: boolean
             default: false
-          description: Opt in to local, in-memory Codex main-agent cards before the CLI exposes a durable session id. Honored only on the first `status=waiting` page without `session_id`.
+          description: Opt in to local, in-memory Codex main-agent cards before the CLI exposes a durable session id. Honored only on the first `status=working` page without `session_id`.
           example: true
         - $ref: '#/components/parameters/LimitQuery'
           example: 50

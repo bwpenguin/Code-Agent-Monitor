@@ -27,5 +27,16 @@
   "costEstimate": "API 기준 예상 비용이며 구독 요금이 아닙니다.",
   "costScope": "출처: {{sources}} · 제품: {{providers}}",
   "costIncomplete": "일부 사용량에 적용할 요금이 없어 예상 비용이 불완전합니다({{models}}).",
-  "reviewRates": "요금 확인"
+  "reviewRates": "요금 확인",
+  "access": {
+    "dashboard": "Agent 대시보드",
+    "title": "대시보드 토큰 입력",
+    "instructions": "대시보드 관리자가 제공한 액세스 토큰을 붙여넣으세요. 확인 후 이 브라우저에 저장됩니다.",
+    "token": "액세스 토큰",
+    "connect": "대시보드 열기",
+    "checking": "접근 확인 중…",
+    "invalid": "토큰이 올바르지 않습니다. 확인 후 다시 시도하세요.",
+    "unavailable": "접근을 확인할 수 없습니다. 대시보드가 실행 중인지 확인한 후 다시 시도하세요.",
+    "retry": "다시 시도"
+  }
 }

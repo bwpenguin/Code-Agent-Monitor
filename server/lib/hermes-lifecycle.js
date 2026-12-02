@@ -13,6 +13,7 @@ const Database = require("../compat-sqlite");
 const {
   normalizeLifecycleEvent,
   publishLifecycle,
+  reconcileHermesTurnStatuses,
   storageId,
   writeLifecycleEvent,
 } = require("./lifecycle-ingest");
@@ -331,11 +332,19 @@ let poller;
 function startHermesSessionSync() {
   if (poller || process.env.DASHBOARD_HERMES_EVENT_FILE === "0") return;
   let pending = false;
+  let repaired = false;
   let lastError;
   function tick() {
     if (pending) return;
     pending = true;
-    pollHermesEvents()
+    Promise.resolve()
+      .then(() => {
+        if (!repaired) {
+          reconcileHermesTurnStatuses().forEach(publishLifecycle);
+          repaired = true;
+        }
+        return pollHermesEvents();
+      })
       .then(() => {
         lastError = null;
       })

@@ -68,7 +68,6 @@ let matchedSessionIds = new Set();
 // Process/thread pairs already handed a resume hint by an earlier probe tick.
 // A replacement process may reopen the same durable session id and must create
 // a fresh edge, while an unchanged process must not restamp Waiting each tick.
-let resumeHintedProcessKeys = new Set();
 let monitorStarted = false;
 
 function commandTokens(args) {
@@ -348,8 +347,8 @@ function buildSession(processInfo, startedAt) {
     agent_count: 1,
     last_activity: startedAt,
     cost: 0,
-    awaiting_input_since: startedAt,
-    awaiting_reason: "session_start",
+    awaiting_input_since: null,
+    awaiting_reason: null,
     source: "local",
     provider: "codex",
   };
@@ -446,37 +445,7 @@ async function refreshCodexProcessOverlay(options = {}) {
       return { added: [], removed: [] };
     }
   }
-  const durableIds = new Set((durableSessions || []).map((session) => session.id));
-  const matchedProcesses = probe.processes.filter(
-    (processInfo) =>
-      Number.isInteger(processInfo?.pid) &&
-      typeof processInfo?.sessionId === "string" &&
-      durableIds.has(processInfo.sessionId)
-  );
-  const matchedNow = new Set(
-    matchedProcesses.map((processInfo) => `${processInfo.pid}:${processInfo.sessionId}`)
-  );
-  const resumed = [];
-  const resumedSessionIds = new Set();
-  for (const processInfo of matchedProcesses) {
-    const sessionId = processInfo.sessionId;
-    const processKey = `${processInfo.pid}:${sessionId}`;
-    // Edge-triggered: the hint describes the moment a process adopts a thread,
-    // not every probe tick for as long as that TUI stays open. Re-running it
-    // each second rewrote the session's awaiting marker continuously.
-    if (resumeHintedProcessKeys.has(processKey) || resumedSessionIds.has(sessionId)) continue;
-    resumedSessionIds.add(sessionId);
-    try {
-      const { resumeCodexSessionAtPrompt } = require("./codex-ingest");
-      const result = resumeCodexSessionAtPrompt(sessionId);
-      if (result?.changed) resumed.push(result);
-    } catch {
-      // Lock hints are optional; rollout and hook ingestion remain authoritative.
-    }
-  }
-  resumeHintedProcessKeys = matchedNow;
-  const changes = reconcileCodexProcessOverlay(probe.processes, durableSessions, options.now);
-  return { ...changes, resumed };
+  return reconcileCodexProcessOverlay(probe.processes, durableSessions, options.now);
 }
 
 function visibleCodexProcessSessions(durableSessions = []) {
@@ -526,7 +495,7 @@ function getCodexProcessAgents(durableSessions = []) {
     name: "Codex",
     type: "main",
     subagent_type: null,
-    status: "waiting",
+    status: "working",
     task: null,
     current_tool: null,
     started_at: session.started_at,
@@ -554,10 +523,6 @@ function startCodexProcessOverlay({ broadcast, intervalMs = 1_000 } = {}) {
       for (const session of [...changes.added, ...changes.removed]) {
         broadcast("session_updated", session);
       }
-      for (const result of changes.resumed || []) {
-        if (result.session) broadcast("session_updated", result.session);
-        if (result.agent) broadcast("agent_updated", result.agent);
-      }
     } catch {
       // This optional pre-identity signal must never affect durable ingestion.
     } finally {
@@ -575,7 +540,6 @@ function resetCodexProcessOverlayForTests() {
   sessionsById = new Map();
   hiddenProcessCards.clear();
   matchedSessionIds = new Set();
-  resumeHintedProcessKeys = new Set();
 }
 
 module.exports = {

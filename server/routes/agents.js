@@ -81,7 +81,7 @@ router.get("/", (req, res) => {
   const includesCodex = !providers || providers.includes("codex");
   const transient =
     includeTransient &&
-    status === "waiting" &&
+    status === "working" &&
     !session_id &&
     includesLocal &&
     includesCodex &&

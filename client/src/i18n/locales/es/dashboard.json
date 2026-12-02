@@ -27,5 +27,16 @@
   "costEstimate": "Estimación equivalente de API, no cargos de suscripción.",
   "costScope": "Fuentes: {{sources}} · Productos: {{providers}}",
   "costIncomplete": "Estimación incompleta: parte del uso no tiene una tarifa aplicable ({{models}}).",
-  "reviewRates": "Revisar precios"
+  "reviewRates": "Revisar precios",
+  "access": {
+    "dashboard": "Panel de agentes",
+    "title": "Introduce el token del panel",
+    "instructions": "Pega el token de acceso que te dio el administrador. El navegador lo guardará tras validarlo.",
+    "token": "Token de acceso",
+    "connect": "Abrir el panel",
+    "checking": "Verificando el acceso…",
+    "invalid": "El token no es válido. Revísalo y vuelve a intentarlo.",
+    "unavailable": "No se pudo verificar el acceso. Comprueba que el panel esté en ejecución y vuelve a intentarlo.",
+    "retry": "Reintentar"
+  }
 }

@@ -27,5 +27,16 @@
   "costEstimate": "API-equivalent estimate, not subscription charges.",
   "costScope": "Sources: {{sources}} · Products: {{providers}}",
   "costIncomplete": "Incomplete estimate: some usage has no applicable rate ({{models}}).",
-  "reviewRates": "Review pricing"
+  "reviewRates": "Review pricing",
+  "access": {
+    "dashboard": "Agent Dashboard",
+    "title": "Enter your dashboard token",
+    "instructions": "Paste the access token provided by the dashboard owner. This browser remembers it after verification.",
+    "token": "Access token",
+    "connect": "Open dashboard",
+    "checking": "Checking access…",
+    "invalid": "That token is invalid. Check it and try again.",
+    "unavailable": "Could not verify access. Check that the dashboard is running and try again.",
+    "retry": "Retry"
+  }
 }

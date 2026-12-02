@@ -32,17 +32,17 @@
   },
   "tooltip": {
     "agent": {
-      "working": "El agente está procesando trabajo activamente ahora mismo.\n\nVolverá a Esperando cuando termine este turno.",
-      "waiting": "El agente terminó su turno o necesita una respuesta humana, como una aprobación de permiso.\n\nVolverá a trabajar cuando continúe la sesión.",
-      "completed": "El agente ha terminado completamente para esta sesión.\n\nNo se registrará más actividad para este agente.",
+      "working": "El agente está procesando un turno.",
+      "waiting": "El agente necesita una aprobación o una respuesta. Algunos proveedores también muestran aquí turnos que ya terminaron.",
+      "completed": "El agente terminó un turno o cerró su sesión. Codex y Hermes reutilizan la misma tarjeta al continuar.",
       "error": "El agente registró un error y no continuará hasta que la sesión se reanude o se vuelva a intentar."
     },
     "session": {
-      "active": "La sesión está a mitad de turno: un agente está trabajando y el usuario no bloquea nada. Este estado es breve; la sesión vuelve a Esperando cuando termina el turno.",
-      "waiting": "La sesión está esperando tu respuesta. Puede que un turno haya terminado o que el agente necesite permiso o entrada.\n\nBusca aquí las sesiones a las que debes responder.",
-      "completed": "La sesión se cerró completamente porque su CLI salió limpiamente o se cerró de forma explícita.\n\nTodos los agentes de esta sesión también están completados.",
+      "active": "La sesión está abierta o procesando un turno.",
+      "waiting": "Para Codex y Hermes, muestra solicitudes de aprobación y diálogos de selección pendientes. Otros proveedores también pueden mostrar aquí sesiones inactivas.",
+      "completed": "Un turno de Codex o Hermes terminó o la sesión se cerró. Enviar otro mensaje a Codex o Hermes devuelve esa misma sesión a Activa.",
       "error": "La sesión terminó con un error: un fallo irrecuperable o un error de API upstream finalizó la ejecución.",
-      "abandoned": "La sesión quedó inactiva sin una señal de salida limpia. Se marca como abandonada después de más de 5 minutos sin actividad (por ejemplo tras /resume, una caída de red o una CLI terminada). A diferencia de Completada, no se observó una salida real."
+      "abandoned": "La sesión quedó inactiva durante demasiado tiempo o se interrumpió un turno de Codex o Hermes."
     }
   }
 }
