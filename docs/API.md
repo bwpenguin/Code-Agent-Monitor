@@ -2053,11 +2053,11 @@ For interactive API exploration with live request/response examples, see the bui
 
 ## Lifecycle hook
 
-`POST /api/hooks/lifecycle` accepts a JSON object with `provider` (`hermes`, `codebuddy`, or `dsh`), `session_id`, `timestamp_ms` and `action`. Actions are `open`, `start`, `step`, `wait`, `resume`, `finish`, `interrupt`, `error`, and `close`. Use a stable `turn_id` where available and a stable `event_id` for retries. `wait` and `resume` must share the same `request_id`. Optional `cwd` and `tool` supply display metadata.
+`POST /api/hooks/lifecycle` accepts a JSON object with `provider` (`hermes`, `codebuddy`, `workbuddy`, or `dsh`), `session_id`, `timestamp_ms` and `action`. Actions are `open`, `start`, `step`, `wait`, `resume`, `finish`, `interrupt`, `error`, and `close`. Use a stable `turn_id` where available and a stable `event_id` for retries. `wait` and `resume` must share the same `request_id`. Optional `cwd` and `tool` supply display metadata. WorkBuddy may also send a native `title`.
 
 When a hook token is configured, send it as `X-CCAM-Hook-Token`. A valid request returns `{ "ok": true, "applied": true }` if the transaction changed status or added an event. Duplicate, stale, or inapplicable events return `applied: false`. Invalid events return HTTP 400 and invalid hook credentials return HTTP 401.
 
-Both the plural `providers` filter and the exact `provider` Sessions filter accept the three provider IDs. Use the returned dashboard session ID in detail requests. See the [setup guide](./LIFECYCLE_PROVIDERS.md).
+Both the plural `providers` filter and the exact `provider` Sessions filter accept these provider IDs. Use the returned dashboard session ID in detail requests. See the [setup guide](./LIFECYCLE_PROVIDERS.md).
 
 ## Monitoring visibility
 

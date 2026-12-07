@@ -2,7 +2,7 @@
 
 ### Nền tảng giám sát thời gian thực cho hoạt động Agent Claude Code, Cursor & Codex 🚀
 
-Bảng điều khiển chạy cục bộ để theo dõi phiên, hội thoại, công cụ và chi phí của Claude Code, Cursor và Codex, cùng trạng thái trực tiếp của Hermes, CodeBuddy IDE / VS Code và DeepSeek DSH. Xem [nhánh giám sát](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) và [hướng dẫn kết nối](./docs/LIFECYCLE_PROVIDERS.md). Bản fork dựa trên [dự án gốc của Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), nơi phát hành trình cài đặt và marketplace.
+Bảng điều khiển chạy cục bộ để theo dõi phiên, hội thoại, công cụ và chi phí của Claude Code, Cursor và Codex, cùng trạng thái trực tiếp của Hermes, WorkBuddy, CodeBuddy IDE / VS Code và DeepSeek DSH. Xem [nhánh giám sát](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) và [hướng dẫn kết nối](./docs/LIFECYCLE_PROVIDERS.md). Bản fork dựa trên [dự án gốc của Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), nơi phát hành trình cài đặt và marketplace.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-Agent_Monitoring-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -359,6 +359,8 @@ Dashboard bao quát toàn bộ vòng đời Agent cục bộ. Các hợp đồng
 | **Màn hình splash phiên** | Lời chào đã bản địa hóa và hoạt ảnh đồ thị nút xuất hiện một lần mỗi phiên trình duyệt, đục từ lần vẽ đầu tiên, kéo dài khoảng 2.5 giây, hỗ trợ bấm để bỏ qua và tôn trọng reduced motion. |
 
 Với phiên Codex cục bộ, thẻ chuyển sang **Hoàn thành** khi lượt kết thúc và trở lại **Đang hoạt động** khi bạn gửi lời nhắc tiếp theo. **Đang chờ** hiển thị yêu cầu phê duyệt hoặc hộp thoại lựa chọn chưa được trả lời. Để nhận sự kiện phê duyệt, cài lại hook Codex trong **Cài đặt → Cấu hình Hook** và tin cậy hook mới trong Codex. Các phiên Hermes cục bộ cũng dùng trạng thái theo lượt. Plugin Hermes đi kèm theo dõi lời nhắc mới và hộp thoại làm rõ được hỗ trợ. Cầu nối Agent Companion theo dõi phê duyệt và nhận biết lượt tiếp theo khi phát sự kiện bắt đầu, gọi công cụ hoặc yêu cầu phê duyệt.
+
+WorkBuddy Desktop có cột tác tử riêng. Bảng điều khiển đồng bộ tiêu đề phiên từ cơ sở dữ liệu WorkBuddy cục bộ. Chạy `node scripts/install-workbuddy-hooks.js` trên máy chạy bảng điều khiển để bổ sung hook, rồi bắt đầu lượt mới trong WorkBuddy.
 
 > **Phạm vi nhà cung cấp và thư mục:** Cài đặt giữ lựa chọn tương thích Claude (Claude Code + Cursor) / Codex / Cả hai nhất quán trên toàn ứng dụng. Có thể chỉnh sửa thư mục Claude Code và Codex mà không cần khởi động lại dashboard; Cursor được tự động phát hiện từ `~/.cursor` hoặc `DASHBOARD_CURSOR_HOME`.
 >

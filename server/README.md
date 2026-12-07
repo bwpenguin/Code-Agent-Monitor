@@ -501,7 +501,7 @@ Claude turn-duration ingestion assigns each `TurnDuration` a stable transcript i
 | ------ | ------------------ | ---------------------------------------------- |
 | `POST` | `/api/hooks/event` | Ingest one Claude Code hook event envelope     |
 | `POST` | `/api/hooks/codex` | Acknowledge a Codex lifecycle notification and asynchronously ingest its rollout (or, for a rollout-less run, the payload itself) |
-| `POST` | `/api/hooks/lifecycle` | Apply normalized Hermes, CodeBuddy, or DSH lifecycle metadata. Hermes reports Completed on turn finish, Active on a new turn, and Waiting for pending input. |
+| `POST` | `/api/hooks/lifecycle` | Apply normalized Hermes, WorkBuddy, CodeBuddy, or DSH lifecycle metadata. Hermes and WorkBuddy report Completed on turn finish, Active on a new turn, and Waiting for pending input. |
 | `POST` | `/api/hooks/ingest-batch` | Third session-data ingestion path (see [Remote Data Sources](#remote-data-sources) for the other two): a roaming/NAT'd machine the dashboard can never reach to pull FROM pushes a batch of its own session data instead |
 | `POST` | `/api/hooks/ingest-transcript` | Append a registered remote-push Claude session's main or subagent transcript JSONL in offset-checked chunks |
 
@@ -1842,6 +1842,6 @@ Remote retries preserve `last_error` and the status-message `error` field while 
 
 The built-in SQLite adapter isolates nested transaction callbacks with savepoints, so a failed session import rolls back without aborting the surrounding batch. API reader failures retain their HTTP status and use a structured JSON error without SQL details or a stack. Changing connection settings or disabling a syncing source resets its obsolete live status while preserving the last successful receipt.
 
-See [Lifecycle provider setup](../docs/LIFECYCLE_PROVIDERS.md) for the Hermes tailer and the CodeBuddy and DSH hook senders.
+See [Lifecycle provider setup](../docs/LIFECYCLE_PROVIDERS.md) for the Hermes tailer and the WorkBuddy, CodeBuddy, and DSH hook senders. WorkBuddy titles refresh by session ID from the desktop SQLite database.
 
 `POST /api/sessions/{id}/hide` pauses visibility until new provider activity. `POST /api/sessions/hide` hides all sessions in one provider or status column within the requested data scope. `GET /api/sessions`, `GET /api/agents`, and `GET /api/events` omit hidden sessions and Codex Guardian review threads when called with `monitoring=1`.

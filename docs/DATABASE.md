@@ -1040,7 +1040,7 @@ For API usage, see [docs/API.md](./API.md).
 
 ## Lifecycle providers
 
-`sessions.provider` also accepts `hermes`, `codebuddy`, and `dsh`. A namespaced session key contains the provider and the base64url-encoded native ID. `lifecycle_state` stores the current turn, phase, observed timestamp and pending request IDs. Hermes projects the finished phase to Completed and the blocked phase to Waiting. The next turn reuses the same durable session. `lifecycle_receipts` stores processed event and previously opened turn keys. Both belong to the session and cascade on deletion. `lifecycle_streams` stores the identity, byte offset and boundary digest of a Hermes event log. `lifecycle_hermes_children` remembers proven child IDs observed in the stream or native state.
+`sessions.provider` also accepts `hermes`, `codebuddy`, `workbuddy`, and `dsh`. A namespaced session key contains the provider and the base64url-encoded native ID. `lifecycle_state` stores the current turn, phase, observed timestamp and pending request IDs. Hermes and WorkBuddy project the finished phase to Completed and the blocked phase to Waiting. The next turn reuses the same durable session. `lifecycle_receipts` stores processed event and previously opened turn keys. Both belong to the session and cascade on deletion. `lifecycle_streams` stores the identity, byte offset and boundary digest of a Hermes event log. `lifecycle_hermes_children` remembers proven child IDs observed in the stream or native state.
 
 One transaction writes state, event receipts, dashboard rows, and the Hermes cursor when applicable. The existing WebSocket messages publish after the transaction commits.
 

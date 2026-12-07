@@ -1,6 +1,6 @@
-# Hermes, CodeBuddy and DSH monitoring
+# Hermes, WorkBuddy, CodeBuddy and DSH monitoring
 
-In the dashboard, select **Settings → Display → All providers**. Use the provider filter in **Sessions** to select Hermes, CodeBuddy, or DSH. These sources show live agent and session status plus a lifecycle timeline. They report identifiers, timestamps, the working directory when supplied, and tool names. Conversation text, tool arguments and outputs, usage and pricing are outside this integration.
+In the dashboard, select **Settings → Display → All providers**. Use the provider filter in **Sessions** to select Hermes, WorkBuddy, CodeBuddy, or DSH. These sources show live agent and session status plus a lifecycle timeline. They report identifiers, timestamps, the working directory when supplied, and tool names. Conversation text, tool arguments and outputs, usage and pricing are outside this integration.
 
 ## Hermes Agent
 
@@ -9,6 +9,18 @@ If the Agent Companion Hermes bridge already writes `~/.agent-studio/hermes-hook
 For explicit turn starts, including text-only turns, and clarification dialogs reported by Hermes, use the bundled `scripts/hermes/ccam-hermes` plugin. Copy that directory into your Hermes user's `plugins` directory under `HERMES_HOME` (default `~/.hermes`), enable it with `hermes plugins enable ccam-hermes`, and restart Hermes. It writes `~/.agent-studio/ccam-hermes-hooks.jsonl`. The dashboard prefers this feed once the file exists. When the dashboard and Hermes have different filesystem views, set `DASHBOARD_HERMES_EVENT_FILE` in each process to its path to the same file. The default feed directory respects `AGENT_STUDIO_HOME` if set.
 
 The first read considers up to the latest 1 MiB and events within the last 24 hours. The dashboard saves its offset with the imported rows. It queries Hermes `state.db` and readable profile stores for exact child IDs using read-only connections. Set `DASHBOARD_HERMES_EVENT_FILE=0` in the dashboard environment to disable the feed.
+
+## WorkBuddy Desktop
+
+On the machine running WorkBuddy and the dashboard, install the monitoring hooks:
+
+```sh
+node scripts/install-workbuddy-hooks.js
+```
+
+The installer discovers existing `~/.workbuddy` and `~/.workbuddy-ai` settings directories. Use `--settings <file>` for another settings file, or `--remove` to remove this dashboard's hooks. The installer backs up an existing settings file before changing it and preserves Agent Companion and other hook commands. WorkBuddy and WorkBuddy International appear in the same **WorkBuddy** column with separate session identities.
+
+Reload WorkBuddy if it still uses its previous hook configuration, then submit a new message. The dashboard shows live hook activity and refreshes titles for observed sessions from the local WorkBuddy database. A custom title in WorkBuddy takes precedence over its generated title. A name set through the dashboard session API takes precedence over both. Only session identifiers and display metadata are sent. Hook events pair approvals and supported question tools with their results. An asynchronous choice can stay Waiting until WorkBuddy receives another prompt or closes the session. The integration starts observing at the first new hook and does not import earlier conversations.
 
 ## CodeBuddy IDE and VS Code
 
@@ -36,8 +48,8 @@ Reload or restart DSH and start a turn. The bridge handles approvals, synchronou
 
 ## Targets and status
 
-CodeBuddy and DSH use the existing local dashboard port discovery. Set `CLAUDE_DASHBOARD_PORT` for a fixed local port. When `DASHBOARD_HOOK_TOKEN` is configured, set `CCAM_HOOK_TOKEN` or `CCAM_HOOK_TOKEN_FILE` for the sender through its environment.
+WorkBuddy, CodeBuddy, and DSH use the existing local dashboard port discovery. Set `CLAUDE_DASHBOARD_PORT` for a fixed local port. When `DASHBOARD_HOOK_TOKEN` is configured, set `CCAM_HOOK_TOKEN` or `CCAM_HOOK_TOKEN_FILE` for the sender through its environment.
 
-A started turn appears as Working. An approval or question marks it Waiting for input until outstanding requests resolve. A finished Hermes turn moves to Completed and a new prompt reactivates the same session. An interrupted Hermes turn moves to Abandoned. During the first sync after upgrading, older Hermes waiting rows are reclassified using their stored phases. CodeBuddy and DSH show a finished turn as Waiting until the next prompt. An explicit close records the outcome and preserves a preceding error. CodeBuddy and DSH send events live, so activity while the dashboard is unavailable may be missing. Hermes can pick up complete records that accumulated while the dashboard was stopped.
+A started turn appears as Working. An approval or question marks it Waiting for input until outstanding requests resolve. A finished Hermes or WorkBuddy turn moves to Completed and a new prompt reactivates the same session. An interrupted Hermes or WorkBuddy turn moves to Abandoned. During the first sync after upgrading, older Hermes waiting rows are reclassified using their stored phases. CodeBuddy and DSH show a finished turn as Waiting until the next prompt. An explicit close records the outcome and preserves a preceding error. WorkBuddy, CodeBuddy, and DSH send events live, so activity while the dashboard is unavailable may be missing. Hermes can pick up complete records that accumulated while the dashboard was stopped.
 
 External producers can send normalized metadata using the [lifecycle hook API](./API.md#lifecycle-hook). The dashboard applies compatible events in a single SQLite transaction and publishes the existing session, agent and event WebSocket messages after the commit.

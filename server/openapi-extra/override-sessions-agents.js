@@ -343,7 +343,15 @@ const paths = {
                   properties: {
                     provider: {
                       type: "string",
-                      enum: ["claude", "cursor", "codex", "hermes", "codebuddy", "dsh"],
+                      enum: [
+                        "claude",
+                        "cursor",
+                        "codex",
+                        "hermes",
+                        "codebuddy",
+                        "workbuddy",
+                        "dsh",
+                      ],
                     },
                   },
                 },

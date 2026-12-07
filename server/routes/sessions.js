@@ -652,7 +652,8 @@ router.patch("/:id", (req, res) => {
   }
 
   let nextMetadata = metadata ? metadata : null;
-  if (existing.provider === "cursor" && typeof name === "string" && name.trim()) {
+  const tracksNativeTitle = existing.provider === "cursor" || existing.provider === "workbuddy";
+  if (tracksNativeTitle && typeof name === "string" && name.trim()) {
     let currentMetadata = {};
     try {
       currentMetadata = existing.metadata ? JSON.parse(existing.metadata) : {};
@@ -662,9 +663,9 @@ router.patch("/:id", (req, res) => {
     nextMetadata = {
       ...currentMetadata,
       ...(metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata : {}),
-      cursor_title_source: "manual",
+      [existing.provider + "_title_source"]: "manual",
     };
-    delete nextMetadata.cursor_ingested_name;
+    if (existing.provider === "cursor") delete nextMetadata.cursor_ingested_name;
   }
 
   stmts.updateSession.run(

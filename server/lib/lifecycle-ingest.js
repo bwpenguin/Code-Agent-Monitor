@@ -55,6 +55,7 @@ function normalizeLifecycleEvent(raw) {
     action: raw.action,
     cwd: text("cwd", 2048),
     tool: text("tool", 160),
+    title: raw.provider === "workbuddy" ? text("title", 240) : null,
   };
 }
 
@@ -71,7 +72,8 @@ const hasEvent = db.prepare(
 const putSession = db.prepare(
   "INSERT INTO sessions (id, provider, source, name, status, cwd, started_at, updated_at, ended_at, " +
     "awaiting_input_since, awaiting_reason) VALUES (?, ?, 'local', ?, ?, ?, ?, ?, ?, ?, ?) " +
-    "ON CONFLICT(id) DO UPDATE SET status=excluded.status, cwd=COALESCE(excluded.cwd,sessions.cwd), " +
+    "ON CONFLICT(id) DO UPDATE SET name=excluded.name, status=excluded.status, " +
+    "cwd=COALESCE(excluded.cwd,sessions.cwd), " +
     "updated_at=excluded.updated_at, ended_at=excluded.ended_at, " +
     "awaiting_reason=excluded.awaiting_reason, awaiting_input_since=excluded.awaiting_input_since"
 );
@@ -87,17 +89,25 @@ function storageId(event) {
   return event.provider + ":" + Buffer.from(event.sessionId).toString("base64url");
 }
 
+function completesAfterTurn(provider) {
+  return provider === "hermes" || provider === "workbuddy";
+}
+
 function reduce(event, state, sessionId) {
   const { action, turnId, requestId, timestamp, provider } = event;
   const phase = state?.phase;
-  const currentTurn = state?.turn_id ?? null;
   if (state && timestamp < state.observed_ms) return null;
   const activeTurn = phase === "working" || phase === "blocked";
+  // Some WorkBuddy prompts omit the turn id that subsequent tool hooks carry.
+  const bindWorkBuddyTurn =
+    provider === "workbuddy" && activeTurn && !state.turn_id && action !== "start" && turnId;
+  if (bindWorkBuddyTurn && hasEvent.get(sessionId, "turn:" + turnId)) return null;
+  const currentTurn = bindWorkBuddyTurn ? turnId : (state?.turn_id ?? null);
   const closed = ["closed", "closed_error", "closed_interrupt"].includes(phase);
 
   const implicitStart =
     (action === "step" || action === "wait") &&
-    (provider === "hermes" || provider === "codebuddy") &&
+    (completesAfterTurn(provider) || provider === "codebuddy") &&
     !activeTurn &&
     !closed;
   if (action === "start" || implicitStart) {
@@ -115,7 +125,7 @@ function reduce(event, state, sessionId) {
   const pending = JSON.parse(state?.pending ?? "[]");
   switch (action) {
     case "open":
-      return !state || (closed && provider !== "hermes")
+      return !state || (closed && !completesAfterTurn(provider))
         ? { turn: null, phase: "idle", pending: [] }
         : null;
     case "step":
@@ -133,10 +143,15 @@ function reduce(event, state, sessionId) {
         pending: remaining,
       };
     }
-    case "finish":
-      return activeTurn && (provider !== "codebuddy" || !pending.length)
-        ? { turn: currentTurn, phase: "finished", pending: [] }
-        : null;
+    case "finish": {
+      // A WorkBuddy asynchronous choice can outlive the model's Stop hook.
+      const blocked =
+        provider === "workbuddy"
+          ? pending.some((id) => id.startsWith("async:"))
+          : provider === "codebuddy" && pending.length > 0;
+      if (!activeTurn || blocked) return null;
+      return { turn: currentTurn, phase: "finished", pending: [] };
+    }
     case "error":
     case "interrupt":
       return activeTurn || (provider === "hermes" && phase === "finished")
@@ -146,7 +161,7 @@ function reduce(event, state, sessionId) {
       if (!state || closed) return null;
       let nextPhase = "closed";
       if (phase === "error") nextPhase = "closed_error";
-      if (provider === "hermes" && phase === "interrupt") nextPhase = "closed_interrupt";
+      if (completesAfterTurn(provider) && phase === "interrupt") nextPhase = "closed_interrupt";
       return { turn: currentTurn, phase: nextPhase, pending: [] };
     }
     default:
@@ -155,13 +170,13 @@ function reduce(event, state, sessionId) {
 }
 
 function projectLifecycleStatus(provider, phase) {
-  const hermes = provider === "hermes";
+  const turnBased = completesAfterTurn(provider);
   const sessionStatus =
-    phase === "closed" || (hermes && phase === "finished")
+    phase === "closed" || (turnBased && phase === "finished")
       ? "completed"
       : phase === "error" || phase === "closed_error"
         ? "error"
-        : hermes && (phase === "interrupt" || phase === "closed_interrupt")
+        : turnBased && (phase === "interrupt" || phase === "closed_interrupt")
           ? "abandoned"
           : "active";
   const reason =
@@ -169,7 +184,7 @@ function projectLifecycleStatus(provider, phase) {
       ? null
       : phase === "blocked"
         ? "notification"
-        : hermes
+        : turnBased
           ? null
           : ({ idle: "session_start", finished: "stop", interrupt: "interrupted" }[phase] ?? null);
   const agentStatus =
@@ -241,11 +256,15 @@ function writeLifecycleEvent(event) {
   const ended =
     sessionStatus === "active"
       ? null
-      : event.provider === "hermes" && event.action === "close" && session?.status === sessionStatus
+      : completesAfterTurn(event.provider) &&
+          event.action === "close" &&
+          session?.status === sessionStatus
         ? session.ended_at || timestamp
         : timestamp;
   const label = LIFECYCLE_PROVIDERS[event.provider];
-  const name = label + " · " + event.sessionId.slice(0, 12);
+  const fallbackName = label + " · " + event.sessionId.slice(0, 12);
+  const name =
+    session?.name && session.name !== fallbackName ? session.name : event.title || fallbackName;
   putSession.run(
     sessionId,
     event.provider,

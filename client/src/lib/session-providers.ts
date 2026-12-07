@@ -6,6 +6,7 @@
 export const LIFECYCLE_PROVIDERS = {
   hermes: "Hermes",
   codebuddy: "CodeBuddy",
+  workbuddy: "WorkBuddy",
   dsh: "DSH",
 } as const;
 

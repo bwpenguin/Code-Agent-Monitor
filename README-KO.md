@@ -2,7 +2,7 @@
 
 ### Claude Code, Cursor & Codex 에이전트 활동을 위한 실시간 모니터링 플랫폼 🚀
 
-Claude Code, Cursor, Codex의 세션, 대화, 도구와 비용을 조회하고 Hermes, CodeBuddy IDE / VS Code, DeepSeek DSH의 세션 상태를 실시간으로 확인하는 로컬 대시보드입니다. [모니터링 브랜치](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor)와 [연동 가이드](./docs/LIFECYCLE_PROVIDERS.md)를 참조하세요. 이 포크는 [Son Nguyen의 원본 프로젝트](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)를 기반으로 하며, 설치 프로그램과 마켓플레이스는 업스트림에서 배포합니다.
+Claude Code, Cursor, Codex의 세션, 대화, 도구와 비용을 조회하고 Hermes, WorkBuddy, CodeBuddy IDE / VS Code, DeepSeek DSH의 세션 상태를 실시간으로 확인하는 로컬 대시보드입니다. [모니터링 브랜치](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor)와 [연동 가이드](./docs/LIFECYCLE_PROVIDERS.md)를 참조하세요. 이 포크는 [Son Nguyen의 원본 프로젝트](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)를 기반으로 하며, 설치 프로그램과 마켓플레이스는 업스트림에서 배포합니다.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-Agent_Monitoring-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -358,6 +358,8 @@ flowchart LR
 | **Session splash screen** | 현지화된 browser session당 1회의 greeting과 node-graph animation이 first paint부터 불투명하게 나타나 약 2.5초 동안 유지됩니다. Click-to-skip을 지원하고 reduced motion을 준수합니다. |
 
 로컬 Codex 세션은 턴을 마치면 **완료**로 이동하고 다음 프롬프트를 보내면 같은 카드가 **활성**으로 돌아옵니다. **대기 중**에는 명시적인 승인 요청이나 응답하지 않은 Codex 선택창이 표시됩니다. 승인 이벤트를 받으려면 **설정 → 훅 구성**에서 Codex 훅을 다시 설치하고 Codex에서 새 훅을 신뢰하세요. 로컬 Hermes 세션에도 턴별 상태가 적용됩니다. 번들 Hermes 플러그인은 새 프롬프트와 지원되는 확인 대화상자를 추적합니다. Agent Companion 브리지는 승인을 추적하고 시작, 도구 호출 또는 승인 요청 이벤트를 받아 후속 활동을 표시합니다.
+
+WorkBuddy 데스크톱은 별도의 에이전트 열을 사용합니다. 대시보드는 로컬 WorkBuddy 데이터베이스에서 세션 제목을 동기화합니다. 대시보드 호스트에서 `node scripts/install-workbuddy-hooks.js`를 실행해 훅을 추가한 뒤 WorkBuddy에서 새 턴을 시작하세요.
 
 > **Provider 범위와 home:** Settings는 Claude 호환(Claude Code + Cursor) / Codex / Both 선택을 앱 전체에서 일관되게 유지합니다. Claude Code와 Codex home은 대시보드를 재시작하지 않고 편집할 수 있으며, Cursor는 `~/.cursor` 또는 `DASHBOARD_CURSOR_HOME`에서 자동으로 검색됩니다.
 >

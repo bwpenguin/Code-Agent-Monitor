@@ -2,7 +2,7 @@
 
 ### Plataforma de monitoreo en tiempo real para agentes Claude Code, Cursor y Codex 🚀
 
-Panel local para consultar sesiones, conversaciones, herramientas y costos de Claude Code, Cursor y Codex, además del estado en vivo de Hermes, CodeBuddy IDE / VS Code y DeepSeek DSH. Consulta la [rama de monitorización](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) y la [guía de integración](./docs/LIFECYCLE_PROVIDERS.md). El fork se basa en [el proyecto original de Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), que publica los instaladores y el marketplace originales.
+Panel local para consultar sesiones, conversaciones, herramientas y costos de Claude Code, Cursor y Codex, además del estado en vivo de Hermes, WorkBuddy, CodeBuddy IDE / VS Code y DeepSeek DSH. Consulta la [rama de monitorización](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) y la [guía de integración](./docs/LIFECYCLE_PROVIDERS.md). El fork se basa en [el proyecto original de Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), que publica los instaladores y el marketplace originales.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -358,6 +358,8 @@ El panel cubre todo el ciclo de vida de los agentes locales. Los contratos opera
 | **Pantalla inicial de sesión** | Un saludo localizado por sesión del navegador y una animación de gráfico de nodos aparecen opacos desde el primer render, duran unos 2.5 segundos, se pueden omitir con un clic y respetan la reducción de movimiento. |
 
 En las sesiones locales de Codex, la tarjeta pasa a **Completada** al terminar el turno y vuelve a **Activa** al enviar el siguiente mensaje. **En espera** muestra las solicitudes de aprobación o los diálogos de selección pendientes. Para detectar las aprobaciones, vuelve a instalar los hooks de Codex en **Configuración → Configuración de hooks** y marca el nuevo hook como confiable en Codex. Las sesiones locales de Hermes también usan estados por turno. El plugin de Hermes incluido sigue los mensajes nuevos y los diálogos de aclaración compatibles. El puente de Agent Companion sigue las aprobaciones y detecta la actividad posterior al recibir un inicio, una llamada de herramienta o una aprobación.
+
+WorkBuddy Desktop tiene su propia columna de agente. El panel sincroniza los títulos de sesión desde la base de datos local de WorkBuddy. Ejecuta `node scripts/install-workbuddy-hooks.js` en el equipo del panel para añadir los hooks y luego inicia un turno nuevo en WorkBuddy.
 
 > **Alcance y homes de los proveedores:** Configuración mantiene coherente en toda la aplicación la elección Claude-compatible (Claude Code + Cursor), Codex o Ambos. Los homes de Claude Code y Codex se pueden editar sin reiniciar el panel. Cursor se detecta automáticamente desde `~/.cursor` o `DASHBOARD_CURSOR_HOME`.
 >

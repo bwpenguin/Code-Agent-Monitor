@@ -409,7 +409,7 @@ const paths = {
               type: "object",
               required: ["provider", "action", "session_id", "timestamp_ms"],
               properties: {
-                provider: { type: "string", enum: ["hermes", "codebuddy", "dsh"] },
+                provider: { type: "string", enum: ["hermes", "codebuddy", "workbuddy", "dsh"] },
                 action: {
                   type: "string",
                   enum: [

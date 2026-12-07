@@ -3910,6 +3910,7 @@ node scripts/cost-snapshot.js compare before.tsv after.tsv --fail-on-local-chang
           <p>
             Codex sends a card to Completed when <code>task_complete</code> or <code>Stop</code> reports that a turn ended. The next human prompt or <code>task_started</code> moves that same card back to Active. An explicit <code>PermissionRequest</code> or a <code>request_user_input</code> call awaiting its corresponding output places the card in Waiting. Reinstall the Codex hooks and trust the new hook in Codex to receive approval requests. An interrupted turn (<code>turn_aborted</code>) appears in Abandoned. Hermes uses the same turn-based status. The bundled Hermes plugin reports each new prompt and supported choice dialogs.
           </p>
+          <p>WorkBuddy Desktop has its own Agent column. Cards use titles from the local WorkBuddy database. Install the live hooks with <code>node scripts/install-workbuddy-hooks.js</code> on the dashboard host, then start a new WorkBuddy turn.</p>
           <p>
             A fresh interactive Codex process first appears as a local, in-memory Active card before Codex exposes a stable session ID. The Dashboard and Kanban opt in with <code>include_transient=true</code>. A <code>SessionStart</code> hook, native live-thread row or rollout creates the durable session. When the Resume picker opens a known rollout or writer lock, the temporary card gives way to the durable row. A finished thread stays Completed until the next prompt. Temporary cards disappear when the process exits.
           </p>
@@ -7301,7 +7302,7 @@ npm run install-hooks</code></pre>
     <!-- Body-content translations — must load before script.js so the
          i18n engine sees window.__WIKI_CONTENT_I18N. Both are deferred, so they
          run in document order. -->
-    <script src="i18n-content.js?v=133" defer></script>
+    <script src="i18n-content.js?v=135" defer></script>
     <script src="script.js?v=59" defer></script>
     <script>
       (function () {

@@ -206,7 +206,7 @@ function createOpenApiSpec() {
           required: false,
           schema: { type: "string", example: "claude,codex" },
           description:
-            "Comma-separated stored providers to include: `claude`, `cursor`, `codex`, `hermes`, `codebuddy`, and/or `dsh`. Requesting `claude` also includes Cursor because the product scope groups their local workflows. Omit to include every provider.",
+            "Comma-separated stored providers to include: `claude`, `cursor`, `codex`, `hermes`, `codebuddy`, `workbuddy`, and/or `dsh`. Requesting `claude` also includes Cursor because the product scope groups their local workflows. Omit to include every provider.",
         },
         ExactSessionProviderQuery: {
           name: "provider",
@@ -214,7 +214,7 @@ function createOpenApiSpec() {
           required: false,
           schema: {
             type: "string",
-            enum: ["claude", "cursor", "codex", "hermes", "codebuddy", "dsh"],
+            enum: ["claude", "cursor", "codex", "hermes", "codebuddy", "workbuddy", "dsh"],
           },
           description:
             "Exact stored provider for the Sessions list. Intersects the broader `providers` product scope instead of replacing it.",
@@ -381,7 +381,7 @@ function createOpenApiSpec() {
             model: { type: "string", nullable: true },
             provider: {
               type: "string",
-              enum: ["claude", "cursor", "codex", "hermes", "codebuddy", "dsh"],
+              enum: ["claude", "cursor", "codex", "hermes", "codebuddy", "workbuddy", "dsh"],
             },
             started_at: { type: "string", format: "date-time" },
             ended_at: { type: "string", format: "date-time", nullable: true },

@@ -2,7 +2,7 @@
 
 ### A local-first dashboard for AI coding agents
 
-Monitor Claude Code, Cursor, and Codex sessions alongside live lifecycle activity from Hermes, CodeBuddy IDE / VS Code, and DeepSeek DSH. The dashboard combines native hooks and local session logs.
+Monitor Claude Code, Cursor, and Codex sessions alongside live lifecycle activity from Hermes, WorkBuddy, CodeBuddy IDE / VS Code, and DeepSeek DSH. The dashboard combines native hooks and local session logs.
 
 [GitHub repository](https://github.com/bwpenguin/Code-Agent-Monitor) · [Monitoring branch](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) · [Original project by Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)
 
@@ -88,7 +88,7 @@ Monitor Claude Code, Cursor, and Codex sessions alongside live lifecycle activit
 CCAM combines native hooks with provider-aware transcript discovery. It stays local by default and turns agent activity into a searchable, durable operational record.
 
 - **Live sessions:** View all connected providers together. The Kanban board groups them by Agent or session status. Hide a card or clear a column until new activity arrives.
-- **Codex and Hermes:** Finished turns move to Completed, pending approvals or supported choices show as Waiting, and the next turn reopens the same card. Codex Guardian review threads are filtered from live monitoring.
+- **Codex, Hermes, and WorkBuddy:** Finished turns move to Completed, pending approvals or supported choices show as Waiting, and the next turn reopens the same card. Codex Guardian review threads are filtered from live monitoring.
 - **Conversation history for Claude Code, Cursor, and Codex:** Rendered Markdown, highlighted code, tool calls, command output, queued prompts, attachments, and provider-native titles; Cursor adopts a generated title only when ingestion metadata proves the current fallback is CCAM-owned.
 - **Agent orchestration:** Parent-child trees, background agents, dynamic workflow runs, tool-flow graphs, concurrency, delegation, and compaction analysis.
 - **Cost and usage:** API-equivalent estimate details live behind the cost label's info icon; Cursor usage is counted once per generation against the concrete native model.
@@ -138,7 +138,7 @@ Open [http://localhost:5173](http://localhost:5173). `npm run setup` installs th
 
 For production, run `npm run build`, then `npm start` and open [http://localhost:4820](http://localhost:4820). To view the dashboard from another computer, configure `DASHBOARD_HOST`, `DASHBOARD_ALLOWED_HOSTS`, and `DASHBOARD_TOKEN` as shown in [`.env.example`](./.env.example). Enter the token in the browser's access form. The first network visit displays all connected providers.
 
-See the [provider setup guide](./docs/LIFECYCLE_PROVIDERS.md) for Hermes, CodeBuddy, and DSH.
+See the [provider setup guide](./docs/LIFECYCLE_PROVIDERS.md) for Hermes, WorkBuddy, CodeBuddy, and DSH.
 
 Before an upgrade that may recount usage, capture and compare read-only cost snapshots:
 
@@ -175,7 +175,7 @@ The `ccam` CLI and local MCP server expose sessions, agents, events, transcripts
 
 ## Documentation
 
-- **Hermes, CodeBuddy IDE / VS Code and DSH monitoring:** [Provider setup](./docs/LIFECYCLE_PROVIDERS.md)
+- **Hermes, WorkBuddy, CodeBuddy IDE / VS Code and DSH monitoring:** [Provider setup](./docs/LIFECYCLE_PROVIDERS.md)
 - **Complete product and operational reference:** [README-EN.md](./README-EN.md)
 - **Documentation index:** [docs/README.md](./docs/README.md)
 - **Upstream handbook:** [GitHub Wiki](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/wiki)

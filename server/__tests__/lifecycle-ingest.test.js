@@ -5,7 +5,7 @@
 
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
-const { mkdtempSync, writeFileSync, appendFileSync, rmSync } = require("node:fs");
+const { mkdirSync, mkdtempSync, writeFileSync, appendFileSync, rmSync } = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { before, after, test } = require("node:test");
@@ -23,8 +23,11 @@ const { initWebSocket, closeWebSocket } = require("../websocket");
 const { db, stmts } = require("../db");
 const { reconcileHermesTurnStatuses, storageId } = require("../lib/lifecycle-ingest");
 const { pollHermesEvents } = require("../lib/hermes-lifecycle");
+const { refreshWorkBuddyTitles } = require("../lib/workbuddy-titles");
 const { codeBuddyEvent } = require("../../scripts/codebuddy-hook-handler");
 const { mergeCodeBuddyHooks } = require("../../scripts/install-codebuddy-hooks");
+const { workBuddyEvent } = require("../../scripts/workbuddy-hook-handler");
+const { mergeWorkBuddyHooks } = require("../../scripts/install-workbuddy-hooks");
 
 let server;
 let origin;
@@ -236,6 +239,198 @@ test("Hermes upgrades previous waiting rows without revealing hidden sessions or
   assert.ok(stmts.isMonitorSessionHidden.get(before.id));
   assert.deepEqual(stmts.listEventsBySession.all(before.id), history);
   assert.deepEqual(reconcileHermesTurnStatuses(), []);
+});
+
+test("WorkBuddy refreshes existing cards with exact local titles across both desktop editions", async () => {
+  const home = path.join(root, "workbuddy-title-test");
+  function createNativeDb(folder) {
+    const dir = path.join(home, folder);
+    mkdirSync(dir, { recursive: true });
+    const native = new DatabaseSync(path.join(dir, "workbuddy.db"));
+    native.exec(
+      "CREATE TABLE sessions(id TEXT PRIMARY KEY, title TEXT, custom_title TEXT, deleted_at INTEGER)"
+    );
+    return native;
+  }
+  const domestic = createNativeDb(".workbuddy");
+  const international = createNativeDb(".workbuddy-ai");
+  try {
+    const sid = "title-test-shared";
+    const intl = "international:" + sid;
+    const deleted = "title-test-deleted";
+    for (const session_id of [sid, intl, deleted]) {
+      assert.equal(
+        await ingest({
+          provider: "workbuddy",
+          action: "start",
+          session_id,
+          timestamp_ms: tick(),
+        }),
+        true
+      );
+    }
+    const before = session("workbuddy", sid);
+    const hiddenResponse = await fetch(
+      origin + "/api/sessions/" + encodeURIComponent(before.id) + "/hide",
+      { method: "POST" }
+    );
+    assert.equal(hiddenResponse.status, 200);
+    const eventsBefore = db
+      .prepare("SELECT count(*) AS total FROM events WHERE session_id = ?")
+      .get(before.id).total;
+    domestic
+      .prepare("INSERT INTO sessions VALUES (?, ?, ?, NULL)")
+      .run(sid, "自动标题", "原始会话名称");
+    international
+      .prepare("INSERT INTO sessions VALUES (?, ?, ?, NULL)")
+      .run(sid, "International title", "  ");
+    domestic.prepare("INSERT INTO sessions VALUES (?, ?, NULL, ?)").run(deleted, "Deleted", tick());
+    domestic
+      .prepare("INSERT INTO sessions VALUES (?, ?, NULL, NULL)")
+      .run("workbuddy-unobserved", "Outside the dashboard");
+
+    const ws = new WebSocket(origin.replace("http:", "ws:") + "/ws");
+    try {
+      await once(ws, "open");
+      const updated = once(ws, "message");
+      assert.equal(refreshWorkBuddyTitles({ home }), 2);
+      const [message] = await updated;
+      const frame = JSON.parse(message);
+      assert.equal(frame.type, "session_updated");
+      assert.equal(frame.data.name, "原始会话名称");
+      assert.equal(frame.data.monitor_hidden, true);
+    } finally {
+      ws.close();
+    }
+    const page = await fetch(origin + "/api/sessions?provider=workbuddy");
+    assert.ok(
+      (await page.json()).sessions.some(
+        (row) => row.id === before.id && row.name === "原始会话名称"
+      )
+    );
+    assert.equal(session("workbuddy", sid).updated_at, before.updated_at);
+    assert.equal(session("workbuddy", sid).status, before.status);
+    assert.equal(
+      db.prepare("SELECT count(*) AS total FROM events WHERE session_id = ?").get(before.id).total,
+      eventsBefore
+    );
+    assert.ok(stmts.isMonitorSessionHidden.get(before.id));
+    assert.equal(session("workbuddy", intl).name, "International title");
+    assert.match(session("workbuddy", deleted).name, /^WorkBuddy · /);
+    assert.equal(session("workbuddy", "workbuddy-unobserved"), undefined);
+
+    domestic.prepare("UPDATE sessions SET custom_title = ? WHERE id = ?").run("改名后的标题", sid);
+    assert.equal(refreshWorkBuddyTitles({ home }), 1);
+    assert.equal(session("workbuddy", sid).name, "改名后的标题");
+    assert.equal(refreshWorkBuddyTitles({ home }), 0);
+    const rename = await fetch(origin + "/api/sessions/" + encodeURIComponent(before.id), {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Dashboard title" }),
+    });
+    assert.equal(rename.status, 200);
+    assert.equal(refreshWorkBuddyTitles({ home }), 0);
+    assert.equal(session("workbuddy", sid).name, "Dashboard title");
+  } finally {
+    domestic.close();
+    international.close();
+  }
+});
+
+test("WorkBuddy maps native desktop hooks into its own sessions and statuses", async () => {
+  const sid = "workbuddy-shared";
+  const raw = (kind, extra = {}) => ({
+    session_id: sid,
+    hook_event_name: kind,
+    timestamp_ms: tick(),
+    ...extra,
+  });
+  const emit = (kind, extra) => ingest(workBuddyEvent(raw(kind, extra)));
+  const get = () => session("workbuddy", sid);
+
+  assert.equal(await emit("SessionStart"), true);
+  assert.equal(get().awaiting_reason, null);
+  assert.equal(
+    await emit("UserPromptSubmit", { session_title: "Native WorkBuddy title", prompt: "not sent" }),
+    true
+  );
+  assert.equal(get().name, "Native WorkBuddy title");
+
+  const key = { turn_id: "first", tool_name: "Bash", tool_use_id: "tool-1" };
+  assert.equal(await emit("PreToolUse", key), true);
+  assert.equal(await emit("PermissionRequest", key), true);
+  assert.equal(get().awaiting_reason, "notification");
+  assert.equal(await emit("PostToolUse", { ...key, tool_use_id: "unrelated" }), false);
+  assert.equal(await emit("PostToolUse", key), true);
+  assert.equal(get().awaiting_reason, null);
+
+  const question = {
+    turn_id: "first",
+    tool_name: "mcp__user__request_user_input",
+    tool_input: { questions: [{ question: "not sent" }] },
+  };
+  const waiting = workBuddyEvent(raw("PreToolUse", question));
+  assert.equal(waiting.action, "wait");
+  assert.ok(waiting.request_id);
+  assert.doesNotMatch(JSON.stringify(waiting), /not sent/);
+  assert.equal(await ingest(waiting), true);
+  const answer = workBuddyEvent(raw("PostToolUse", { ...question, tool_response: "not sent" }));
+  assert.equal(answer.request_id, waiting.request_id);
+  assert.equal(await ingest(answer), true);
+
+  assert.equal(await emit("Stop", { turn_id: "first" }), true);
+  assert.equal(get().status, "completed");
+  assert.equal(get().awaiting_reason, null);
+  assert.equal(await emit("SessionStart"), false);
+
+  const page = await fetch(
+    origin + "/api/sessions?provider=workbuddy&monitoring=1&status=completed"
+  );
+  const completed = (await page.json()).sessions;
+  assert.ok(completed.some(({ id, provider }) => id === get().id && provider === "workbuddy"));
+
+  assert.equal(await emit("UserPromptSubmit", { turnId: "second" }), true);
+  assert.equal(get().status, "active");
+  assert.equal(get().ended_at, null);
+  assert.equal(await emit("Stop", { turnId: "first" }), false);
+  assert.equal(await emit("Stop", { turnId: "second", stop_reason: "interrupted" }), true);
+  assert.equal(get().status, "abandoned");
+  assert.equal(await emit("SessionEnd"), true);
+  assert.equal(get().status, "abandoned");
+
+  const global = workBuddyEvent(raw("UserPromptSubmit"), "international");
+  assert.notEqual(global.session_id, sid);
+  assert.equal(await ingest(global), true);
+  assert.notEqual(session("workbuddy", global.session_id).id, get().id);
+});
+
+test("WorkBuddy keeps an asynchronous choice pending after the tool acknowledgement", async () => {
+  const sid = "workbuddy-async";
+  const event = (kind, extra = {}) =>
+    workBuddyEvent({ sessionId: sid, hookEventName: kind, timestamp_ms: tick(), ...extra });
+  const tool = { toolName: "request_user_input_async", toolUseId: "question" };
+  await ingest(event("UserPromptSubmit"));
+  assert.equal(await ingest(event("PreToolUse", tool)), true);
+  assert.equal(event("PostToolUse", tool), null);
+  assert.equal(await ingest(event("Stop")), false);
+  assert.equal(session("workbuddy", sid).awaiting_reason, "notification");
+  assert.equal(await ingest(event("UserPromptSubmit")), true);
+  assert.equal(session("workbuddy", sid).awaiting_reason, null);
+});
+
+test("the WorkBuddy installer preserves Agent Companion hooks and removes only its own entries", () => {
+  const existing = { type: "command", command: "agent-studio-runtime.exe hook --source workbuddy" };
+  const config = { hooks: { Stop: [{ matcher: "", hooks: [existing] }] } };
+  const command = "node /fixtures/workbuddy-hook-handler.js domestic";
+  mergeWorkBuddyHooks(config, command);
+  mergeWorkBuddyHooks(config, command);
+  assert.deepEqual(config.hooks.Stop[0].hooks, [existing]);
+  assert.deepEqual(config.hooks.Stop[1].hooks, [
+    { type: "command", command, timeout: 3, async: true },
+  ]);
+  assert.equal(config.hooks.SessionEnd[0].hooks[0].async, undefined);
+  mergeWorkBuddyHooks(config, command, true);
+  assert.deepEqual(config, { hooks: { Stop: [{ matcher: "", hooks: [existing] }] } });
 });
 
 test("CodeBuddy handles unanswered question payloads and merges its own settings entries only", async () => {

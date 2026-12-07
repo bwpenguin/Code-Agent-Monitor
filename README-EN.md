@@ -2,7 +2,7 @@
 
 ### Real-time monitoring platform for Claude Code, Cursor & Codex agent activity 🚀
 
-A local-first dashboard for Claude Code, Cursor, and Codex sessions, conversations, tool use, and cost, plus live lifecycle monitoring for Hermes, CodeBuddy IDE / VS Code, and DeepSeek DSH. See the [monitoring branch](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) and the [provider setup guide](./docs/LIFECYCLE_PROVIDERS.md). The fork builds on [Son Nguyen's original project](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), which publishes the upstream installers and marketplace.
+A local-first dashboard for Claude Code, Cursor, and Codex sessions, conversations, tool use, and cost, plus live lifecycle monitoring for Hermes, WorkBuddy, CodeBuddy IDE / VS Code, and DeepSeek DSH. See the [monitoring branch](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) and the [provider setup guide](./docs/LIFECYCLE_PROVIDERS.md). The fork builds on [Son Nguyen's original project](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), which publishes the upstream installers and marketplace.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -359,6 +359,8 @@ The dashboard covers the complete local agent lifecycle. Detailed operational co
 | **Session splash screen** | A localized, once-per-browser-session greeting and node-graph animation appears opaque from first paint, lasts about 2.5 seconds, supports click-to-skip, and honors reduced motion. |
 
 For local Codex sessions, a finished turn moves the card to **Completed**. The next prompt returns that same card to **Active**. **Waiting** shows explicit approval requests or an unanswered Codex choice dialog. To detect approvals, reinstall the Codex hooks in **Settings → Hook Configuration** and trust the new hook in Codex. Local Hermes sessions follow the same turn-based status. The bundled Hermes plugin tracks each new prompt and supported clarification dialogs. The Agent Companion bridge tracks approvals and sees follow-up activity when it emits a new start, tool call or approval.
+
+WorkBuddy Desktop uses its own Agent column. The dashboard syncs titles from the local WorkBuddy database. Run `node scripts/install-workbuddy-hooks.js` on the dashboard host to append the monitoring hooks, then start a new WorkBuddy turn.
 
 > **Provider scope and homes:** Settings keeps the Claude-compatible (Claude Code + Cursor) / Codex / Both choice globally consistent. Claude Code and Codex homes remain editable without restarting the dashboard; Cursor is discovered automatically from `~/.cursor` or `DASHBOARD_CURSOR_HOME`.
 >

@@ -3,7 +3,12 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
-const LIFECYCLE_PROVIDERS = Object.freeze({ hermes: "Hermes", codebuddy: "CodeBuddy", dsh: "DSH" });
+const LIFECYCLE_PROVIDERS = Object.freeze({
+  hermes: "Hermes",
+  codebuddy: "CodeBuddy",
+  workbuddy: "WorkBuddy",
+  dsh: "DSH",
+});
 
 function isLifecycleProvider(provider) {
   return typeof provider === "string" && Object.hasOwn(LIFECYCLE_PROVIDERS, provider);

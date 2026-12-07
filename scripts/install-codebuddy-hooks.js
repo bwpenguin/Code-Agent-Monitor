@@ -11,14 +11,14 @@ const { ACTIONS } = require("./codebuddy-hook-handler");
 const events = [...Object.keys(ACTIONS), "PostToolUse"];
 const handler = path.resolve(__dirname, "codebuddy-hook-handler.js").replace(/\\/g, "/");
 
-function mergeCodeBuddyHooks(config, command, remove = false) {
+function mergeCommandHooks(config, command, { events, handlerName, remove, asyncHooks = false }) {
   if (
     !config ||
     typeof config !== "object" ||
     Array.isArray(config) ||
     (config.hooks != null && (typeof config.hooks !== "object" || Array.isArray(config.hooks)))
   ) {
-    throw new Error("Invalid CodeBuddy settings or hooks map");
+    throw new Error("Invalid settings or hooks map");
   }
   if (remove && !config.hooks) return config;
   config.hooks ??= {};
@@ -28,23 +28,42 @@ function mergeCodeBuddyHooks(config, command, remove = false) {
     const retained = groups.flatMap((group) => {
       if (!Array.isArray(group?.hooks)) return [group];
       const hooks = group.hooks.filter(
-        (hook) => !hook?.command?.includes("codebuddy-hook-handler.js")
+        (hook) => typeof hook?.command !== "string" || !hook.command.includes(handlerName)
       );
       return hooks.length ? [{ ...group, hooks }] : [];
     });
-    if (!remove) retained.push({ matcher: "", hooks: [{ type: "command", command, timeout: 3 }] });
+    if (!remove) {
+      const hook = { type: "command", command, timeout: 3 };
+      if (asyncHooks && event !== "SessionEnd") hook.async = true;
+      retained.push({ matcher: "", hooks: [hook] });
+    }
     if (retained.length) config.hooks[event] = retained;
     else delete config.hooks[event];
   }
   return config;
 }
 
-function updateSettings(file, command, remove) {
-  if (remove && !fs.existsSync(file)) return;
-  const before = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "{}";
-  const config = mergeCodeBuddyHooks(JSON.parse(before.replace(/^\uFEFF/, "")), command, remove);
+function mergeCodeBuddyHooks(config, command, remove = false) {
+  return mergeCommandHooks(config, command, {
+    events,
+    handlerName: "codebuddy-hook-handler.js",
+    remove,
+  });
+}
+
+function updateHookSettings(file, transform, { remove = false, backup = false } = {}) {
+  const exists = fs.existsSync(file);
+  if (remove && !exists) return;
+  const before = exists ? fs.readFileSync(file, "utf8") : "{}";
+  const config = transform(JSON.parse(before.replace(/^\uFEFF/, "")));
   const after = JSON.stringify(config, null, 2) + "\n";
   if (after === before) return;
+  if (backup && exists) {
+    fs.writeFileSync(file + ".ccam-" + Date.now() + "-" + process.pid + ".bak", before, {
+      flag: "wx",
+      mode: 0o600,
+    });
+  }
   const temp = file + ".ccam-" + process.pid + ".tmp";
   fs.writeFileSync(temp, after, { flag: "wx", mode: 0o600 });
   try {
@@ -76,7 +95,9 @@ if (require.main === module) {
         : "'" + handler.replace(/'/g, "'\\''") + "'");
     for (const target of targets) {
       const file = path.resolve(target);
-      updateSettings(file, command, values.remove);
+      updateHookSettings(file, (config) => mergeCodeBuddyHooks(config, command, values.remove), {
+        remove: values.remove,
+      });
       console.log(file);
     }
   } catch (error) {
@@ -85,4 +106,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { mergeCodeBuddyHooks };
+module.exports = { mergeCodeBuddyHooks, mergeCommandHooks, updateHookSettings };

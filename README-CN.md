@@ -2,7 +2,7 @@
 
 ### Claude Code、Cursor 与 Codex Agent 活动实时监控平台 🚀
 
-本地优先的 Agent 监控面板，支持 Claude Code、Cursor 和 Codex 的会话、工具、对话与费用监控，以及 Hermes、CodeBuddy IDE / VS Code 和 DeepSeek DSH 的实时会话状态。参见[监控分支](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor)和[提供方接入指南](./docs/LIFECYCLE_PROVIDERS.md)。本 fork 基于 [Son Nguyen 的原项目](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)，安装包和插件市场由上游发布。
+本地优先的 Agent 监控面板，支持 Claude Code、Cursor 和 Codex 的会话、工具、对话与费用监控，以及 Hermes、WorkBuddy、CodeBuddy IDE / VS Code 和 DeepSeek DSH 的实时会话状态。参见[监控分支](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor)和[提供方接入指南](./docs/LIFECYCLE_PROVIDERS.md)。本 fork 基于 [Son Nguyen 的原项目](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)，安装包和插件市场由上游发布。
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-Agent_Monitoring-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -360,6 +360,8 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **会话启动画面** | 每个浏览器会话显示一次的本地化问候和节点图动画从首帧起保持不透明，持续约 2.5 秒，支持点击跳过并遵循减少动态效果设置。 |
 
 本地 Codex 会话在本轮答完后进入 **已完成**。发送下一条消息后，同一张卡片回到 **活跃**。**等待中** 只显示明确的审批请求或尚未回答的 Codex 选择请求。要接收审批事件，请在 **设置 → Hook 配置** 中重新安装 Codex Hook，并在 Codex 中信任新增的 Hook。 本地 Hermes 会话也按回合显示状态。随项目提供的 Hermes 插件可追踪每条新消息和支持的澄清选择框。Agent Companion 桥接可追踪审批，续聊时由桥接发出的启动、工具调用或审批事件恢复活跃状态。
+
+WorkBuddy 桌面版有独立的 Agent 列。 看板会从本机 WorkBuddy 数据库同步会话标题。在看板主机执行 `node scripts/install-workbuddy-hooks.js` 追加监控 Hook，然后在 WorkBuddy 中开始新一轮。
 
 > **Provider 范围和主目录：** Settings 在 Claude 兼容（Claude Code + Cursor）/ Codex / Both 之间保持全局一致。Claude Code 和 Codex 主目录无需重启 Dashboard 即可编辑；Cursor 自动从 `~/.cursor` 或 `DASHBOARD_CURSOR_HOME` 发现。
 >

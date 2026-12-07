@@ -6,6 +6,8 @@
  */
 window.__WIKI_CONTENT_I18N = {
   zh: {
+    "WorkBuddy Desktop has its own Agent column. Cards use titles from the local WorkBuddy database. Install the live hooks with <code>node scripts/install-workbuddy-hooks.js</code> on the dashboard host, then start a new WorkBuddy turn.":
+      "WorkBuddy 桌面版有独立的 Agent 列。 卡片使用本机 WorkBuddy 数据库里的会话标题。在看板主机上运行 <code>node scripts/install-workbuddy-hooks.js</code> 安装实时 Hook 后，在 WorkBuddy 中开启新一轮。",
     "When the dashboard asks for an access token, paste the configured token and open the dashboard. The browser remembers a verified token for this address. A first network visit shows all providers. Clear a saved provider filter with All providers above the page.":
       "看板要求输入访问令牌时，粘贴已配置的令牌并进入看板。浏览器会记住此地址已验证的令牌。 首次通过局域网访问时会显示所有 Agent。点击页面上方的「全部来源」可清除已保存的 Agent 筛选。",
     "Hermes, CodeBuddy IDE / VS Code, and DSH can report live session status, approvals, and turn completion. Select <strong>All providers</strong> in Display settings to see them.":
@@ -1523,6 +1525,8 @@ window.__WIKI_CONTENT_I18N = {
       "<strong>服务端分页</strong>的表格，列出每一个已记录的会话。每一页只获取对应的数据片段，因此无论会话数量多少，成本计算都保持有界。针对 <code>id</code>、<code>name</code> 和 <code>cwd</code> 的不区分大小写搜索在服务端运行，并带有 300 ms 防抖；状态过滤器可与搜索组合以精确缩小范围。可搜索的复选框项目选择器支持选择多个目录；完整长路径仍可查看，紧凑的触发器文字让筛选栏保持易读。排序使用相同的自定义下拉模式。每一行显示会话的真实名称（从 transcript 实时同步：<code>/rename</code> 或 <code>claude -n</code> 标题，否则使用自动标题，再否则使用首条用户 prompt，并回退到短 ID）、状态徽章、agent 数量、时长、模型和预估成本。点击任意行即可深入查看完整的会话详情视图，包含对话记录和 agent 层级。",
   },
   vi: {
+    "WorkBuddy Desktop has its own Agent column. Cards use titles from the local WorkBuddy database. Install the live hooks with <code>node scripts/install-workbuddy-hooks.js</code> on the dashboard host, then start a new WorkBuddy turn.":
+      "WorkBuddy Desktop có cột tác tử riêng. Thẻ dùng tiêu đề phiên từ cơ sở dữ liệu WorkBuddy cục bộ. Chạy <code>node scripts/install-workbuddy-hooks.js</code> trên máy chạy bảng điều khiển để cài hook, rồi bắt đầu lượt mới.",
     "When the dashboard asks for an access token, paste the configured token and open the dashboard. The browser remembers a verified token for this address. A first network visit shows all providers. Clear a saved provider filter with All providers above the page.":
       "Khi bảng điều khiển yêu cầu mã truy cập, dán mã đã cấu hình rồi mở bảng điều khiển. Trình duyệt sẽ nhớ mã đã xác minh cho địa chỉ này. Lần truy cập qua mạng đầu tiên hiển thị mọi nhà cung cấp. Chọn Tất cả nhà cung cấp ở đầu trang để xóa bộ lọc đã lưu.",
     "Hermes, CodeBuddy IDE / VS Code, and DSH can report live session status, approvals, and turn completion. Select <strong>All providers</strong> in Display settings to see them.":
@@ -3065,6 +3069,8 @@ window.__WIKI_CONTENT_I18N = {
       "Bảng <strong>phân trang phía máy chủ</strong> liệt kê mọi phiên đã ghi. Mỗi trang chỉ lấy phần dữ liệu của mình nên việc tính chi phí luôn có giới hạn, dù có bao nhiêu phiên. Tìm kiếm không phân biệt hoa thường trên <code>id</code>, <code>name</code> và <code>cwd</code> chạy ở phía máy chủ với độ trễ chống dội 300 ms; bộ lọc trạng thái kết hợp với tìm kiếm để thu hẹp chính xác. Bộ chọn dự án dạng hộp kiểm có thể tìm kiếm hỗ trợ chọn nhiều thư mục; đường dẫn dài vẫn có thể xem đầy đủ, còn văn bản gọn trên nút giữ thanh lọc dễ đọc. Sắp xếp dùng cùng mẫu menu tùy chỉnh. Mỗi hàng hiển thị tên thật của phiên (đồng bộ trực tiếp từ bản ghi: tiêu đề <code>/rename</code> hoặc <code>claude -n</code>, nếu không thì tiêu đề tự động, nếu vẫn không có thì prompt đầu tiên của người dùng, với dự phòng là ID ngắn), huy hiệu trạng thái, số lượng agent, thời lượng, mô hình và chi phí ước tính. Nhấp vào bất kỳ hàng nào để đi sâu vào chế độ xem chi tiết đầy đủ của phiên với bản ghi hội thoại và phân cấp agent.",
   },
   ko: {
+    "WorkBuddy Desktop has its own Agent column. Cards use titles from the local WorkBuddy database. Install the live hooks with <code>node scripts/install-workbuddy-hooks.js</code> on the dashboard host, then start a new WorkBuddy turn.":
+      "WorkBuddy 데스크톱은 별도의 에이전트 열을 사용합니다. 카드는 로컬 WorkBuddy 데이터베이스의 세션 제목을 사용합니다. 대시보드 호스트에서 <code>node scripts/install-workbuddy-hooks.js</code>를 실행해 훅을 설치한 뒤 새 턴을 시작하세요.",
     "When the dashboard asks for an access token, paste the configured token and open the dashboard. The browser remembers a verified token for this address. A first network visit shows all providers. Clear a saved provider filter with All providers above the page.":
       "대시보드에서 액세스 토큰을 요청하면 설정된 토큰을 붙여넣고 대시보드를 여세요. 브라우저가 이 주소에 대해 확인된 토큰을 저장합니다. 네트워크 첫 방문에는 전체 제공자를 표시합니다. 페이지 위의 모든 제공자를 눌러 저장된 필터를 지울 수 있습니다.",
     "Hermes, CodeBuddy IDE / VS Code, and DSH can report live session status, approvals, and turn completion. Select <strong>All providers</strong> in Display settings to see them.":
@@ -4557,6 +4563,8 @@ window.__WIKI_CONTENT_I18N = {
       "<strong>서버 페이지네이션</strong> 테이블은 기록된 모든 세션을 보여줍니다. 각 페이지는 해당 구간만 가져오므로 세션 수와 관계없이 비용 계산 범위가 제한됩니다. <code>id</code>, <code>name</code>, <code>cwd</code>에 대한 대소문자 구분 없는 검색은 300 ms 디바운스와 함께 서버 측에서 실행되며 상태 필터와 조합할 수 있습니다. 검색 가능한 체크박스 프로젝트 선택기로 여러 디렉터리를 고를 수 있고, 긴 경로는 전체를 확인할 수 있으며 간결한 트리거 텍스트가 필터 바를 읽기 쉽게 유지합니다. 정렬도 같은 맞춤 드롭다운 패턴을 사용합니다. 각 행은 세션의 실제 이름(트랜스크립트에서 실시간으로 동기화됨: <code>/rename</code> 또는 <code>claude -n</code> 제목, 없으면 자동 생성된 제목, 그마저도 없으면 첫 사용자 프롬프트, 최종적으로 짧은 ID로 대체), 상태 배지, 에이전트 수, 지속 시간, 모델, 예상 비용을 표시합니다. 행을 클릭하면 대화 트랜스크립트와 에이전트 계층 구조가 포함된 전체 세션 상세 화면으로 이동합니다.",
   },
   es: {
+    "WorkBuddy Desktop has its own Agent column. Cards use titles from the local WorkBuddy database. Install the live hooks with <code>node scripts/install-workbuddy-hooks.js</code> on the dashboard host, then start a new WorkBuddy turn.":
+      "WorkBuddy Desktop tiene su propia columna de agente. Las tarjetas usan los títulos de la base de datos local de WorkBuddy. Ejecuta <code>node scripts/install-workbuddy-hooks.js</code> en el equipo del panel para instalar los hooks y luego inicia un turno nuevo.",
     "When the dashboard asks for an access token, paste the configured token and open the dashboard. The browser remembers a verified token for this address. A first network visit shows all providers. Clear a saved provider filter with All providers above the page.":
       "Cuando el panel solicite un token de acceso, pega el token configurado y abre el panel. El navegador recordará el token validado para esta dirección. La primera visita por red muestra todos los proveedores. Selecciona Todos los proveedores encima de la página para quitar el filtro guardado.",
     "Hermes, CodeBuddy IDE / VS Code, and DSH can report live session status, approvals, and turn completion. Select <strong>All providers</strong> in Display settings to see them.":
