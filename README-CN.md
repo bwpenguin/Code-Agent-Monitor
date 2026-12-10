@@ -367,7 +367,7 @@ Antigravity 桌面版有独立的 Agent 列，并从本地会话数据库同步�
 
 Hermes、WorkBuddy、Antigravity、DSH 和 CodeBuddy 的卡片预览最近两条不同的用户输入。在会话详情中打开 **对话** 可查看每轮输入。CodeBuddy 显示接入后捕获的输入。
 
-> **Provider 范围和主目录：** Settings 在 Claude 兼容（Claude Code + Cursor）/ Codex / Both 之间保持全局一致。Claude Code 和 Codex 主目录无需重启 Dashboard 即可编辑；Cursor 自动从 `~/.cursor` 或 `DASHBOARD_CURSOR_HOME` 发现。
+> **Provider 范围和主目录：** 在 **设置 → 仪表盘数据** 中，可以勾选任意组合的来源，或选择 **全部来源**，在整个仪表盘中查看所有支持的工具。Claude Code 和 Codex 主目录无需重启 Dashboard 即可编辑；Cursor 自动从 `~/.cursor` 或 `DASHBOARD_CURSOR_HOME` 发现。
 >
 > **本地安全边界：** Run Agent 接受任意已存在的绝对工作目录，并在使用前进行规范化，因此仍支持从主目录和最近项目启动。托管 Webhook Provider 必须使用 HTTPS；generic 和 n8n 目标可为本地/自托管接收端使用 HTTP，且投递从不跟随重定向。
 ---

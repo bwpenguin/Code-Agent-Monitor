@@ -16,6 +16,17 @@ export type SessionProvider = "claude" | "cursor" | "codex" | LifecycleProvider;
 
 export const LIFECYCLE_PROVIDER_IDS = Object.keys(LIFECYCLE_PROVIDERS) as LifecycleProvider[];
 
+export const SESSION_PROVIDER_IDS = [
+  "claude",
+  "cursor",
+  "codex",
+  ...LIFECYCLE_PROVIDER_IDS,
+] as const;
+
+export function providerDisplayName(provider: SessionProvider): string {
+  return provider === "claude" ? "Claude Code" : providerLabel(provider);
+}
+
 export function isLifecycleProvider(
   provider: SessionProvider | undefined
 ): provider is LifecycleProvider {

@@ -137,7 +137,7 @@
   },
   "display": {
     "title": "Datos del panel",
-    "description": "Elige qué sesiones, tokens, costes y actividad de producto se muestran en toda la aplicación. El cambio se aplica de inmediato y es independiente del filtro de fuentes de datos de las máquinas.",
+    "description": "Selecciona uno o varios proveedores o muéstralos todos. Este ajuste filtra las sesiones, la actividad, los tokens y los costes en todo el panel, independientemente del filtro de máquinas.",
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",

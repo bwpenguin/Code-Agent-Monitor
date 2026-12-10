@@ -405,6 +405,18 @@ describe("Cursor local history", () => {
     assert.ok(!codexScope.body.sessions.some((session) => session.id === SESSION_ID));
   });
 
+  it("matches explicitly selected providers independently of the Claude-compatible preset", async () => {
+    const exact = await request("/api/sessions?providers=claude,hermes&provider_match=exact");
+    assert.equal(exact.status, 200);
+    assert.ok(!exact.body.sessions.some((session) => session.id === SESSION_ID));
+
+    const withCursor = await request(
+      "/api/sessions?providers=claude,cursor,hermes&provider_match=exact"
+    );
+    assert.equal(withCursor.status, 200);
+    assert.ok(withCursor.body.sessions.some((session) => session.id === SESSION_ID));
+  });
+
   it("intersects product scope with an exact Sessions provider filter", async () => {
     const exactCursor = await request("/api/sessions?providers=claude&provider=cursor&limit=100");
     assert.equal(exactCursor.status, 200);

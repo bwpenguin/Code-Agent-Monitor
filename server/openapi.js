@@ -206,7 +206,14 @@ function createOpenApiSpec() {
           required: false,
           schema: { type: "string", example: "claude,codex" },
           description:
-            "Comma-separated stored providers to include: `claude`, `cursor`, `codex`, `hermes`, `codebuddy`, `workbuddy`, `antigravity`, and/or `dsh`. Requesting `claude` also includes Cursor because the product scope groups their local workflows. Omit to include every provider.",
+            "Comma-separated stored providers to include: `claude`, `cursor`, `codex`, `hermes`, `codebuddy`, `workbuddy`, `antigravity`, and/or `dsh`. Requesting `claude` also includes Cursor unless `provider_match=exact` is set. Omit to include every provider.",
+        },
+        ProviderMatchQuery: {
+          name: "provider_match",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["exact"] },
+          description: "Match the providers list exactly, including Cursor only when listed.",
         },
         ExactSessionProviderQuery: {
           name: "provider",
@@ -1793,6 +1800,7 @@ function createOpenApiSpec() {
               description: "Sort descending when true and ascending when false.",
             },
             { $ref: "#/components/parameters/ProvidersQuery" },
+            { $ref: "#/components/parameters/ProviderMatchQuery" },
             { $ref: "#/components/parameters/ExactSessionProviderQuery" },
             { $ref: "#/components/parameters/LimitQuery" },
             { $ref: "#/components/parameters/OffsetQuery" },
@@ -1857,6 +1865,7 @@ function createOpenApiSpec() {
             { $ref: "#/components/parameters/SessionIdPath" },
             { $ref: "#/components/parameters/SourcesQuery" },
             { $ref: "#/components/parameters/ProvidersQuery" },
+            { $ref: "#/components/parameters/ProviderMatchQuery" },
           ],
           responses: {
             200: {
@@ -1921,6 +1930,7 @@ function createOpenApiSpec() {
             { $ref: "#/components/parameters/SessionIdPath" },
             { $ref: "#/components/parameters/SourcesQuery" },
             { $ref: "#/components/parameters/ProvidersQuery" },
+            { $ref: "#/components/parameters/ProviderMatchQuery" },
           ],
           responses: {
             200: {
@@ -2230,6 +2240,7 @@ function createOpenApiSpec() {
           parameters: [
             { $ref: "#/components/parameters/SourcesQuery" },
             { $ref: "#/components/parameters/ProvidersQuery" },
+            { $ref: "#/components/parameters/ProviderMatchQuery" },
           ],
           responses: {
             200: {
@@ -2881,6 +2892,7 @@ function createOpenApiSpec() {
           parameters: [
             { $ref: "#/components/parameters/WorkflowStatusQuery" },
             { $ref: "#/components/parameters/ProvidersQuery" },
+            { $ref: "#/components/parameters/ProviderMatchQuery" },
           ],
           responses: {
             200: {
@@ -2910,6 +2922,7 @@ function createOpenApiSpec() {
           parameters: [
             { $ref: "#/components/parameters/SessionIdPath" },
             { $ref: "#/components/parameters/ProvidersQuery" },
+            { $ref: "#/components/parameters/ProviderMatchQuery" },
           ],
           responses: {
             200: {

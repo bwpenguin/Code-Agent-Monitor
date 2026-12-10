@@ -1726,6 +1726,7 @@ const paths = {
         { $ref: "#/components/parameters/WorkflowStatusQuery" },
         { $ref: "#/components/parameters/SourcesQuery" },
         { $ref: "#/components/parameters/ProvidersQuery" },
+        { $ref: "#/components/parameters/ProviderMatchQuery" },
       ],
       responses: {
         200: {
@@ -1761,6 +1762,7 @@ const paths = {
         { $ref: "#/components/parameters/SessionIdPath" },
         { $ref: "#/components/parameters/SourcesQuery" },
         { $ref: "#/components/parameters/ProvidersQuery" },
+        { $ref: "#/components/parameters/ProviderMatchQuery" },
       ],
       responses: {
         200: {

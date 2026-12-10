@@ -252,13 +252,18 @@
  * ----------------------------------------------------------------------------- */
 
 import { useSyncExternalStore } from "react";
+import {
+  providerDisplayName,
+  SESSION_PROVIDER_IDS,
+  type SessionProvider,
+} from "./session-providers";
 
 /**
  * Which machines' data is shown: `all` (this machine and every remote source), `local` (this
  * machine only), or `selected` (the chosen sources).
  */
 export type ScopeMode = "all" | "local" | "selected";
-/** Which product's data is shown: Claude-compatible (Claude Code and Cursor), Codex, or every provider. */
+/** Presets used by onboarding and the command palette. */
 export type ProviderScope = "claude" | "codex" | "both";
 
 /** The global data scope applied to every scoped list and aggregate request. */
@@ -267,12 +272,19 @@ export interface DataScope {
   mode: ScopeMode;
   /** Source ids selected when `mode === "selected"`. */
   selected: string[];
-  /** Product data included globally. `both` leaves the API provider filter unset. */
-  provider?: ProviderScope;
+  /** Exact provider IDs or a preset. `both` leaves the API provider filter unset. */
+  provider?: ProviderScope | readonly SessionProvider[];
 }
 
 /** localStorage key for the persisted scope. */
 const STORAGE_KEY = "ccam-data-scope";
+function normalizeProviderScope(value: unknown): DataScope["provider"] {
+  if (value === "claude" || value === "codex" || value === "both") return value;
+  if (!Array.isArray(value)) return undefined;
+  const providers = SESSION_PROVIDER_IDS.filter((id) => value.includes(id));
+  return providers.length > 0 ? providers : undefined;
+}
+
 /** The browser sees a local installation when it opens a loopback address. */
 export function isLocalDashboardAddress(hostname = globalThis.location?.hostname ?? ""): boolean {
   return ["", "localhost", "localhost.", "127.0.0.1", "::1", "[::1]", "0.0.0.0"].includes(
@@ -303,10 +315,7 @@ function load(): DataScope {
     const selected = Array.isArray(parsed.selected)
       ? parsed.selected.filter((s): s is string => typeof s === "string")
       : [];
-    const provider: ProviderScope | undefined =
-      parsed.provider === "codex" || parsed.provider === "both" || parsed.provider === "claude"
-        ? parsed.provider
-        : DEFAULT_SCOPE.provider;
+    const provider = normalizeProviderScope(parsed.provider) ?? DEFAULT_SCOPE.provider;
     return provider ? { mode, selected, provider } : { mode, selected };
   } catch {
     return DEFAULT_SCOPE;
@@ -347,7 +356,7 @@ export function setScope(next: DataScope): void {
   current = {
     mode: next.mode,
     selected: [...next.selected],
-    provider: next.provider ?? current.provider,
+    provider: normalizeProviderScope(next.provider) ?? current.provider,
   };
   persist();
   listeners.forEach((l) => l());
@@ -379,7 +388,35 @@ export function activeSourcesParam(): string | null {
 
 /** The `providers` API query value, or null when the viewer selected all providers. */
 export function activeProvidersParam(): string | null {
-  return current.provider === "both" ? null : current.provider || "claude";
+  const provider = current.provider;
+  if (provider === "both") return null;
+  return typeof provider === "object" ? provider.join(",") : (provider ?? "claude");
+}
+
+export function hasExactProviderScope(): boolean {
+  return Array.isArray(current.provider);
+}
+
+/** Null denotes all providers, including providers added after the scope was saved. */
+export function selectedProviders(scope: DataScope): readonly SessionProvider[] | null {
+  const provider = scope.provider;
+  if (typeof provider === "object") return provider;
+  if (provider === "both") return null;
+  return provider === "codex" ? ["codex"] : ["claude", "cursor"];
+}
+
+export function providerScopeLabel(scope: DataScope, allLabel: string): string {
+  return selectedProviders(scope)?.map(providerDisplayName).join(" + ") ?? allLabel;
+}
+
+export function activeProviderPreset(scope: DataScope): ProviderScope | undefined {
+  const providers = selectedProviders(scope);
+  if (!providers) return "both";
+  if (providers.length === 1 && providers[0] === "codex") return "codex";
+  if (providers.length === 2 && providers.includes("claude") && providers.includes("cursor")) {
+    return "claude";
+  }
+  return undefined;
 }
 
 /**

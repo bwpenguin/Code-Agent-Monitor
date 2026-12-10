@@ -212,6 +212,7 @@ const paths = {
           $ref: "#/components/parameters/ProvidersQuery",
           example: "claude,codex",
         },
+        { $ref: "#/components/parameters/ProviderMatchQuery" },
         {
           $ref: "#/components/parameters/ExactSessionProviderQuery",
           example: "cursor",
@@ -329,6 +330,7 @@ const paths = {
       parameters: [
         { $ref: "#/components/parameters/SourcesQuery" },
         { $ref: "#/components/parameters/ProvidersQuery" },
+        { $ref: "#/components/parameters/ProviderMatchQuery" },
       ],
       requestBody: {
         required: true,
@@ -400,6 +402,7 @@ const paths = {
         { $ref: "#/components/parameters/SessionIdPath" },
         { $ref: "#/components/parameters/SourcesQuery" },
         { $ref: "#/components/parameters/ProvidersQuery" },
+        { $ref: "#/components/parameters/ProviderMatchQuery" },
       ],
       responses: {
         200: {

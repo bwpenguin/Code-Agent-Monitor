@@ -218,7 +218,7 @@ import { CommandPalette } from "./CommandPalette";
 import { Tabby } from "./Tabby/Tabby";
 import { ActionToast } from "./ActionToast";
 import { PaletteActionProvider, usePaletteAction } from "./PaletteActionProvider";
-import { isLocalDashboardAddress, useDataScope } from "../lib/dataScope";
+import { isLocalDashboardAddress, providerScopeLabel, useDataScope } from "../lib/dataScope";
 
 /** Props for {@link Layout}. */
 interface LayoutProps {
@@ -293,7 +293,7 @@ export function Layout({ wsConnected }: LayoutProps) {
               <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-400">
                 <span>
                   {t("settings:display.title")} ·{" "}
-                  {scope.provider === "codex" ? "Codex" : "Claude Code + Cursor"}
+                  {providerScopeLabel(scope, t("settings:display.both"))}
                 </span>
                 <button
                   type="button"

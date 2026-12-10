@@ -355,7 +355,8 @@ import { Skeleton } from "../components/Skeleton";
 import { AlertsNotifications } from "../components/AlertsNotifications";
 import { SnapshotStorage, formatStorageBytes } from "../components/SnapshotStorage";
 import type { CursorModelPricing, GptModelPricing, ModelPricing, WSMessage } from "../lib/types";
-import { useDataScope, type ProviderScope } from "../lib/dataScope";
+import { selectedProviders, useDataScope } from "../lib/dataScope";
+import { providerDisplayName, SESSION_PROVIDER_IDS } from "../lib/session-providers";
 
 /**
  * In-page navigation for the dense Settings screen. Each entry maps to a `<section id>` rendered
@@ -1783,6 +1784,7 @@ export function Settings() {
 
   const wsConnected = useSyncExternalStore(eventBus.onConnection, () => eventBus.connected);
   const [dataScope, setDataScope] = useDataScope();
+  const displayProviders = selectedProviders(dataScope);
 
   // Deep links (`/settings#alerts`) are how the command palette reaches an
   // individual section. React Router does not scroll to a hash on its own, and
@@ -2605,51 +2607,44 @@ export function Settings() {
           </h3>
           <p className="mt-0.5 text-xs text-gray-500">{t("display.description")}</p>
         </div>
-        <div className="card p-4">
-          <div
-            className="grid grid-cols-1 gap-2 sm:grid-cols-3"
-            role="radiogroup"
-            aria-label={t("display.title")}
+        <div className="card space-y-3 p-4">
+          <button
+            type="button"
+            aria-pressed={displayProviders === null}
+            onClick={() => setDataScope({ ...dataScope, provider: "both" })}
+            className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-left text-sm font-medium text-gray-200 transition-colors hover:border-gray-600 aria-pressed:border-accent aria-pressed:bg-accent/10"
           >
-            {(["claude", "codex", "both"] as ProviderScope[]).map((provider) => {
-              const selected = (dataScope.provider || "claude") === provider;
-              const title =
-                provider === "claude"
-                  ? "Claude Code"
-                  : provider === "codex"
-                    ? "Codex"
-                    : t("display.both");
+            {t("display.both")}
+            {displayProviders === null && (
+              <Check aria-hidden="true" className="h-4 w-4 text-accent" />
+            )}
+          </button>
+          <fieldset className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <legend className="sr-only">{t("display.title")}</legend>
+            {SESSION_PROVIDER_IDS.map((provider) => {
+              const checked = displayProviders?.includes(provider) ?? false;
               return (
-                <button
+                <label
                   key={provider}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setDataScope({ ...dataScope, provider })}
-                  className={`rounded-lg border p-3 text-left transition-colors ${
-                    selected
-                      ? "border-accent bg-accent/10 shadow-[0_0_0_1px_rgba(129,140,248,0.14)]"
-                      : "border-border bg-surface-2 hover:border-gray-600"
-                  }`}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface-2 p-3 text-sm text-gray-200 transition-colors hover:border-gray-600 has-[:checked]:border-accent has-[:checked]:bg-accent/10"
                 >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="text-sm font-medium text-gray-200">{title}</span>
-                      {provider === "codex" && (
-                        <span className="rounded bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300">
-                          {t("display.beta")}
-                        </span>
-                      )}
-                    </span>
-                    {selected && <Check className="h-4 w-4 flex-none text-accent" />}
-                  </span>
-                  <span className="mt-1 block text-xs leading-relaxed text-gray-500">
-                    {t(`display.${provider}Description`)}
-                  </span>
-                </button>
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 shrink-0 accent-accent"
+                    checked={checked}
+                    onChange={() => {
+                      const providers = displayProviders ?? [];
+                      const next = checked
+                        ? providers.filter((id) => id !== provider)
+                        : [...providers, provider];
+                      setDataScope({ ...dataScope, provider: next.length ? next : "both" });
+                    }}
+                  />
+                  {providerDisplayName(provider)}
+                </label>
               );
             })}
-          </div>
+          </fieldset>
         </div>
       </section>
 

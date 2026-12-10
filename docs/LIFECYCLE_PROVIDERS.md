@@ -1,6 +1,6 @@
 # Hermes, WorkBuddy, Antigravity, CodeBuddy and DSH monitoring
 
-In the dashboard, select **Settings → Display → All providers**. Use the provider filter in **Sessions** to select Hermes, WorkBuddy, Antigravity, CodeBuddy, or DSH. These sources show live agent and session status plus a lifecycle timeline. They report identifiers, timestamps, the working directory when supplied, and tool names. Cards show the two latest distinct user inputs when available, and **Session details → Conversation** shows the original input history. Provider-added prompts, runtime context, and request wrappers are excluded where the native format identifies them. The dashboard returns these inputs through its existing authenticated session API.
+In **Settings → Dashboard Data**, select Hermes, WorkBuddy, Antigravity, CodeBuddy, or DSH individually, or choose **All providers**. Use the provider filter in **Sessions** to narrow the list further. These sources show live agent and session status plus a lifecycle timeline. They report identifiers, timestamps, the working directory when supplied, and tool names. Cards show the two latest distinct user inputs when available, and **Session details → Conversation** shows the original input history. Provider-added prompts, runtime context, and request wrappers are excluded where the native format identifies them. The dashboard returns these inputs through its existing authenticated session API.
 
 ## Hermes Agent
 

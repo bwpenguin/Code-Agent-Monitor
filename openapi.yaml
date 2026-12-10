@@ -167,7 +167,16 @@ components:
       schema:
         type: string
         example: claude,codex
-      description: 'Comma-separated stored providers to include: `claude`, `cursor`, `codex`, `hermes`, `codebuddy`, `workbuddy`, `antigravity`, and/or `dsh`. Requesting `claude` also includes Cursor because the product scope groups their local workflows. Omit to include every provider.'
+      description: 'Comma-separated stored providers to include: `claude`, `cursor`, `codex`, `hermes`, `codebuddy`, `workbuddy`, `antigravity`, and/or `dsh`. Requesting `claude` also includes Cursor unless `provider_match=exact` is set. Omit to include every provider.'
+    ProviderMatchQuery:
+      name: provider_match
+      in: query
+      required: false
+      schema:
+        type: string
+        enum:
+          - exact
+      description: Match the providers list exactly, including Cursor only when listed.
     ExactSessionProviderQuery:
       name: provider
       in: query
@@ -5207,6 +5216,7 @@ paths:
           example: local,4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11
         - $ref: '#/components/parameters/ProvidersQuery'
           example: claude,codex
+        - $ref: '#/components/parameters/ProviderMatchQuery'
         - $ref: '#/components/parameters/ExactSessionProviderQuery'
           example: cursor
         - name: include_transient
@@ -7050,6 +7060,7 @@ paths:
         - $ref: '#/components/parameters/WorkflowStatusQuery'
         - $ref: '#/components/parameters/SourcesQuery'
         - $ref: '#/components/parameters/ProvidersQuery'
+        - $ref: '#/components/parameters/ProviderMatchQuery'
       responses:
         '200':
           description: Workflow aggregate data
@@ -7213,6 +7224,7 @@ paths:
         - $ref: '#/components/parameters/SessionIdPath'
         - $ref: '#/components/parameters/SourcesQuery'
         - $ref: '#/components/parameters/ProvidersQuery'
+        - $ref: '#/components/parameters/ProviderMatchQuery'
       responses:
         '200':
           description: Workflow session detail
@@ -11576,6 +11588,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/SourcesQuery'
         - $ref: '#/components/parameters/ProvidersQuery'
+        - $ref: '#/components/parameters/ProviderMatchQuery'
       requestBody:
         required: true
         content:
@@ -11638,6 +11651,7 @@ paths:
         - $ref: '#/components/parameters/SessionIdPath'
         - $ref: '#/components/parameters/SourcesQuery'
         - $ref: '#/components/parameters/ProvidersQuery'
+        - $ref: '#/components/parameters/ProviderMatchQuery'
       responses:
         '200':
           description: Session hidden from monitoring.

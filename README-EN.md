@@ -366,7 +366,7 @@ Antigravity Desktop uses its own Agent column and syncs the original titles from
 
 Hermes, WorkBuddy, Antigravity, DSH, and CodeBuddy cards preview the two latest distinct inputs. Open **Conversation** in the session details for each user turn. CodeBuddy shows inputs captured after setup.
 
-> **Provider scope and homes:** Settings keeps the Claude-compatible (Claude Code + Cursor) / Codex / Both choice globally consistent. Claude Code and Codex homes remain editable without restarting the dashboard; Cursor is discovered automatically from `~/.cursor` or `DASHBOARD_CURSOR_HOME`.
+> **Provider scope and homes:** In **Settings → Dashboard Data**, select any combination of providers or choose **All providers** to include every supported tool across the dashboard. Claude Code and Codex homes remain editable without restarting the dashboard; Cursor is discovered automatically from `~/.cursor` or `DASHBOARD_CURSOR_HOME`.
 >
 > **Local safety boundaries:** Run Agent accepts any existing absolute working directory and canonicalizes it before use, so home and recent-project launches remain supported. Hosted webhook providers require HTTPS; generic and n8n targets may use HTTP for local/self-hosted receivers, and delivery never follows redirects.
 

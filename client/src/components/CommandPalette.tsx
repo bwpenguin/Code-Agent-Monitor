@@ -303,11 +303,11 @@ import {
 import { clearRecentCommands, loadRecentCommands, rememberCommand } from "../lib/recentCommands";
 import { markPaletteDiscovered } from "../lib/paletteDiscovery";
 import {
+  activeProviderPreset,
   getScope,
   setProviderScope,
   setScope as setDataScope,
   type DataScope,
-  type ProviderScope,
 } from "../lib/dataScope";
 import { getSoundPrefs, setSoundPrefs, subscribeToSoundPrefs } from "../lib/sound";
 import { tabbyPrefs } from "./Tabby/prefs";
@@ -408,9 +408,6 @@ export function CommandPalette() {
   // and flip on the first press rather than the second.
   const [soundEnabled, setSoundEnabledState] = useState(() => getSoundPrefs().enabled);
   const [tabbyEnabled, setTabbyEnabledState] = useState(() => tabbyPrefs.getEnabled());
-  // `provider` is optional on the persisted scope; "both" is the documented
-  // default, so normalize once here rather than at every read site.
-  const [provider, setProvider] = useState<ProviderScope>(() => getScope().provider ?? "both");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [tabbyMuted, setTabbyMutedState] = useState(() => tabbyPrefs.getMuted());
   const [soundVolume, setSoundVolumeState] = useState(() => getSoundPrefs().volume);
@@ -469,7 +466,6 @@ export function CommandPalette() {
     setRecentIds(loadRecentCommands());
     setSoundEnabledState(getSoundPrefs().enabled);
     setTabbyEnabledState(tabbyPrefs.getEnabled());
-    setProvider(getScope().provider ?? "both");
     setScopeState(getScope());
     setTabbyMutedState(tabbyPrefs.getMuted());
     setSoundVolumeState(getSoundPrefs().volume);
@@ -602,10 +598,10 @@ export function CommandPalette() {
           `${t("nav:palette.actionToggleTabby")} · ${t(enabled ? "nav:palette.on" : "nav:palette.off")}`
         );
       },
-      providerScope: provider,
+      providerScope: activeProviderPreset(scope),
       setProviderScope: (next) => {
         setProviderScope(next);
-        setProvider(next);
+        setScopeState(getScope());
         announceAction(t(`nav:palette.provider.${next}`));
       },
       checkForUpdates: () => {
@@ -628,7 +624,7 @@ export function CommandPalette() {
       scope,
       setScope: (next) => {
         setDataScope(next);
-        setScopeState(next);
+        setScopeState(getScope());
       },
       notificationsEnabled,
       setNotificationsEnabled: (enabled) => {
@@ -672,7 +668,6 @@ export function CommandPalette() {
     sidebarCollapsed,
     soundEnabled,
     tabbyEnabled,
-    provider,
     boundIds,
     facets,
     scope,

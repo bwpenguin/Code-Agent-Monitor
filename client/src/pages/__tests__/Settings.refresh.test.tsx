@@ -685,6 +685,42 @@ describe("Settings page load guard", () => {
     setScope(initialScope);
   });
 
+  it("lists all monitored providers and switches between a subset and all providers", async () => {
+    const view = await mount();
+    const section = within(view.container.querySelector("#data-display") as HTMLElement);
+    const all = section.getByRole("button", { name: "All providers" });
+    for (const name of [
+      "Claude Code",
+      "Cursor",
+      "Codex",
+      "Hermes",
+      "CodeBuddy",
+      "WorkBuddy",
+      "Antigravity",
+      "DSH",
+    ]) {
+      expect(section.getByRole("checkbox", { name })).toBeInTheDocument();
+    }
+    expect(all).toHaveAttribute("aria-pressed", "true");
+
+    const codex = section.getByRole("checkbox", { name: "Codex" });
+    const hermes = section.getByRole("checkbox", { name: "Hermes" });
+    await act(async () => fireEvent.click(codex));
+    await act(async () => fireEvent.click(hermes));
+    expect(codex).toBeChecked();
+    expect(hermes).toBeChecked();
+    expect(section.getByRole("checkbox", { name: "Claude Code" })).not.toBeChecked();
+    expect(all).toHaveAttribute("aria-pressed", "false");
+    expect(getScope()).toMatchObject({ mode: "local", provider: ["codex", "hermes"] });
+
+    await act(async () => fireEvent.click(codex));
+    expect(getScope().provider).toEqual(["hermes"]);
+    await act(async () => fireEvent.click(all));
+    expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(getScope().provider).toBe("both");
+    view.unmount();
+  });
+
   it("renders pricing and home paths while exact cost remains pending", async () => {
     const pending = deferredValue<{ total_cost: number }>();
     vi.mocked(api.pricing.totalCost).mockReturnValueOnce(pending.promise as never);

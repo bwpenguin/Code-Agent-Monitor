@@ -133,22 +133,19 @@
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Info } from "lucide-react";
-import type { DataScope } from "../lib/dataScope";
+import { providerScopeLabel, selectedProviders, type DataScope } from "../lib/dataScope";
 import type { UnpricedModel } from "../lib/types";
 import { Tip } from "./Tip";
 
 export function CostCoverage({ scope, unpriced }: { scope: DataScope; unpriced: UnpricedModel[] }) {
-  const { pricingTargets, scopeKey, provider, models } = useCostCoverageText(scope, unpriced);
+  const { pricingTargets, scopeText, models } = useCostCoverageText(scope, unpriced);
   const { t } = useTranslation("dashboard");
   return (
     <div className="text-xs text-gray-400 mb-4 space-y-1">
       <p>{t("costEstimate")}</p>
       <p>
         <Link className="text-accent hover:underline" to="/settings#remote-sources">
-          {t("costScope", {
-            sources: t(`settings:remoteSources.${scopeKey}`),
-            providers: t(`settings:display.${provider}`),
-          })}
+          {scopeText}
         </Link>
       </p>
       {unpriced.length > 0 && (
@@ -205,8 +202,12 @@ export function useCostCoverageText(scope: DataScope, unpriced: UnpricedModel[])
         ? "scopeSelected"
         : "scopeAll";
   const models = [...new Set(unpriced.map((row) => row.model))].join(", ");
-  const provider = scope.provider || "claude";
-  const fallbackProviders = provider === "both" ? ["claude"] : [provider];
+  const preset = typeof scope.provider === "object" ? undefined : (scope.provider ?? "claude");
+  const fallbackProviders = preset
+    ? [preset === "both" ? "claude" : preset]
+    : (selectedProviders(scope) ?? []).filter(
+        (provider) => provider === "claude" || provider === "cursor" || provider === "codex"
+      );
   const pricingProviders = [
     ...new Set(
       unpriced.map((row) => row.provider).filter(Boolean) as Array<"claude" | "cursor" | "codex">
@@ -225,7 +226,9 @@ export function useCostCoverageText(scope: DataScope, unpriced: UnpricedModel[])
   );
   const scopeText = t("costScope", {
     sources: t(`settings:remoteSources.${scopeKey}`),
-    providers: t(`settings:display.${provider}`),
+    providers: preset
+      ? t(`settings:display.${preset}`)
+      : providerScopeLabel(scope, t("settings:display.both")),
   });
   const incompleteText = unpriced.length ? t("costIncomplete", { models }) : "";
   const incomplete = incompleteText ? `${incompleteText} ${t("reviewRates")}` : "";
@@ -234,8 +237,6 @@ export function useCostCoverageText(scope: DataScope, unpriced: UnpricedModel[])
     scopeText,
     incompleteText,
     pricingTargets,
-    scopeKey,
-    provider,
     models,
   };
 }

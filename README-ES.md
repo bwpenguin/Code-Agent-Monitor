@@ -365,7 +365,7 @@ Antigravity Desktop tiene su propia columna de agente y sincroniza los títulos 
 
 Las tarjetas de Hermes, WorkBuddy, Antigravity, DSH y CodeBuddy muestran las dos últimas entradas distintas. Abre **Conversación** en los detalles de la sesión para ver cada turno. CodeBuddy muestra las entradas capturadas después de la activación.
 
-> **Alcance y homes de los proveedores:** Configuración mantiene coherente en toda la aplicación la elección Claude-compatible (Claude Code + Cursor), Codex o Ambos. Los homes de Claude Code y Codex se pueden editar sin reiniciar el panel. Cursor se detecta automáticamente desde `~/.cursor` o `DASHBOARD_CURSOR_HOME`.
+> **Alcance y homes de los proveedores:** En **Configuración → Datos del panel**, selecciona cualquier combinación de proveedores o elige **Todos los proveedores** para incluir todas las herramientas compatibles en el panel. Los homes de Claude Code y Codex se pueden editar sin reiniciar el panel. Cursor se detecta automáticamente desde `~/.cursor` o `DASHBOARD_CURSOR_HOME`.
 >
 > **Límites de seguridad local:** Ejecutar agente acepta cualquier directorio de trabajo absoluto existente y lo canoniza antes de usarlo, por lo que se mantienen los inicios desde el home y proyectos recientes. Los proveedores de webhooks alojados exigen HTTPS. Los destinos generic y n8n pueden usar HTTP para receptores locales o autoalojados, y la entrega nunca sigue redirecciones.
 

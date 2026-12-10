@@ -365,7 +365,7 @@ Antigravity 데스크톱은 별도의 에이전트 열을 사용하며 로컬 �
 
 Hermes, WorkBuddy, Antigravity, DSH, CodeBuddy 카드에는 서로 다른 최근 입력 두 개가 표시됩니다. 세션 상세 정보의 **대화**에서 각 사용자 입력을 볼 수 있습니다. CodeBuddy는 설정 이후 수집한 입력을 표시합니다.
 
-> **Provider 범위와 home:** Settings는 Claude 호환(Claude Code + Cursor) / Codex / Both 선택을 앱 전체에서 일관되게 유지합니다. Claude Code와 Codex home은 대시보드를 재시작하지 않고 편집할 수 있으며, Cursor는 `~/.cursor` 또는 `DASHBOARD_CURSOR_HOME`에서 자동으로 검색됩니다.
+> **Provider 범위와 home:** **설정 → 대시보드 데이터**에서 원하는 공급자를 조합해 선택하거나 **모든 공급자**를 선택해 대시보드 전체에 지원되는 도구를 모두 표시할 수 있습니다. Claude Code와 Codex home은 대시보드를 재시작하지 않고 편집할 수 있으며, Cursor는 `~/.cursor` 또는 `DASHBOARD_CURSOR_HOME`에서 자동으로 검색됩니다.
 >
 > **로컬 안전 경계:** Run Agent는 존재하는 모든 절대 작업 디렉터리를 허용하고 사용 전에 경로를 canonicalize하므로 home과 최근 프로젝트 실행을 계속 지원합니다. Hosted webhook provider는 HTTPS가 필요합니다. Generic과 n8n target은 로컬 또는 self-hosted receiver에 HTTP를 사용할 수 있으며, 전달은 redirect를 따르지 않습니다.
 

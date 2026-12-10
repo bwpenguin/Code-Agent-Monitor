@@ -124,6 +124,22 @@ describe("Sessions API provider filtering", () => {
     vi.unstubAllGlobals();
   });
 
+  it("sends exact provider selections together with the machine scope", async () => {
+    setScope({ mode: "local", selected: [], provider: ["claude", "workbuddy"] });
+    await api.sessions.list();
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]), "http://dashboard.local");
+    expect(url.searchParams.get("providers")).toBe("claude,workbuddy");
+    expect(url.searchParams.get("provider_match")).toBe("exact");
+    expect(url.searchParams.get("sources")).toBe("local");
+
+    setScope({ mode: "local", selected: [], provider: "both" });
+    await api.sessions.list();
+    const all = new URL(String(fetchMock.mock.calls[1]?.[0]), "http://dashboard.local");
+    expect(all.searchParams.has("providers")).toBe(false);
+    expect(all.searchParams.has("provider_match")).toBe(false);
+    expect(all.searchParams.get("sources")).toBe("local");
+  });
+
   it("intersects a Cursor selection with the Claude-compatible product scope", async () => {
     await api.sessions.list({ provider: "cursor", limit: 10 });
 

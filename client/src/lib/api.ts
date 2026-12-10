@@ -814,7 +814,7 @@ import type {
   WorkflowRunDetail,
 } from "./types";
 
-import { activeProvidersParam, activeSourcesParam } from "./dataScope";
+import { activeProvidersParam, activeSourcesParam, hasExactProviderScope } from "./dataScope";
 
 /**
  * Root path every endpoint path is appended to. Kept relative (no host) so the same client bundle
@@ -841,7 +841,10 @@ function applyScope(qs: URLSearchParams): URLSearchParams {
   }
   if (!qs.has("providers")) {
     const providers = activeProvidersParam();
-    if (providers) qs.set("providers", providers);
+    if (providers) {
+      qs.set("providers", providers);
+      if (hasExactProviderScope()) qs.set("provider_match", "exact");
+    }
   }
   return qs;
 }

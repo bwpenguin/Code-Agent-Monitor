@@ -137,7 +137,7 @@
   },
   "display": {
     "title": "仪表盘数据",
-    "description": "选择要在整个应用中显示哪个产品的会话、Token、费用和活动。更改会立即生效，并与机器数据源筛选保持独立。",
+    "description": "勾选一个或多个来源，或选择全部来源。此设置会筛选整个仪表盘的会话、活动、Token 和费用，独立于机器数据源筛选。",
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",

@@ -1005,7 +1005,7 @@ matching rule exists.
 GET /api/workflows?status=active&sources=local&providers=codex
 ```
 
-Returns the 11 workflow datasets used by the Workflows page. `status`, `sources`, and `providers` compose to scope every aggregate. For Codex, tool flow and the per-session timeline come from persisted `response_item` calls, while compaction counts come from `context_compacted` rollout events; the API never invents Claude-style subagents or Workflow-tool runs for Codex.
+Returns the 11 workflow datasets used by the Workflows page. `status`, `sources`, and `providers` compose to scope every aggregate. Pass `provider_match=exact` to match only the listed providers on scoped endpoints. For example, `providers=claude,hermes&provider_match=exact` includes Claude Code and Hermes. By default, lists containing `claude` also include Cursor. For Codex, tool flow and the per-session timeline come from persisted `response_item` calls, while compaction counts come from `context_compacted` rollout events; the API never invents Claude-style subagents or Workflow-tool runs for Codex.
 
 #### Session Drill-in
 

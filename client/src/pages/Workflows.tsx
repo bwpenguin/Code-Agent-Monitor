@@ -244,7 +244,7 @@ import { Workflow, RefreshCw, Download, AlertCircle, Info } from "lucide-react";
 import { api } from "../lib/api";
 import { usePaletteAction } from "../components/PaletteActionProvider";
 
-import { useDataScope } from "../lib/dataScope";
+import { selectedProviders, useDataScope } from "../lib/dataScope";
 import { eventBus } from "../lib/eventBus";
 import type { WorkflowData, WSMessage } from "../lib/types";
 
@@ -271,14 +271,14 @@ type StatusFilter = "all" | "active" | "completed";
  * Workflows page (`/workflows`): the workflow-intelligence sections, all computed from
  * `/api/workflows` for the selected status filter. That covers stats, the orchestration graph, tool
  * flow, subagent effectiveness, the agent pipeline, patterns, model delegation, error propagation,
- * concurrency, complexity, compactions, a session drill-in, and Workflow-tool runs. In a Codex-only
- * scope, the Claude Code-only Workflow-tool runs panel is hidden. Refreshes on WebSocket events
+ * concurrency, complexity, compactions, a session drill-in, and Workflow-tool runs. The run panel
+ * is shown when the selected provider scope includes Claude Code. Refreshes on WebSocket events
  * (debounced by 3 seconds), and the data can be exported as JSON.
  */
 export function Workflows() {
   const { t } = useTranslation("workflows");
   const [dataScope] = useDataScope();
-  const isCodexOnly = dataScope.provider === "codex";
+  const includesClaude = selectedProviders(dataScope)?.includes("claude") ?? true;
   const [data, setData] = useState<WorkflowData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -405,7 +405,7 @@ export function Workflows() {
 
       {/* Workflow-tool runs are Claude-only on-disk journals. Codex has no
           matching feature, so hide this rather than showing an empty card. */}
-      {!isCodexOnly && (
+      {includesClaude && (
         <div className="card p-4 space-y-3">
           <div>
             <h2 className="text-sm font-semibold text-gray-200 flex items-center gap-2">

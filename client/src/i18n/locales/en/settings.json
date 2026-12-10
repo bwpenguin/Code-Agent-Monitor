@@ -137,7 +137,7 @@
   },
   "display": {
     "title": "Dashboard Data",
-    "description": "Choose which product’s sessions, tokens, costs, and activity appear across the app. The change takes effect immediately and remains independent from the machine data-source filter.",
+    "description": "Select one or more providers or show all providers. This filters sessions, activity, tokens, and costs across the dashboard independently of the machine filter.",
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",

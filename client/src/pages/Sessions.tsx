@@ -234,7 +234,7 @@
  *
  * ----------------------------------------------------------------------------- */
 
-import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { FolderOpen, Search, RefreshCw, SortDesc, SortAsc, Play, Server } from "lucide-react";
@@ -242,8 +242,8 @@ import { api } from "../lib/api";
 import type { RemoteSource } from "../lib/api";
 import { eventBus } from "../lib/eventBus";
 import { isRemoteDataRefreshMessage } from "../lib/remoteDataEvents";
-import { useDataScope, type ProviderScope } from "../lib/dataScope";
-import { LIFECYCLE_PROVIDERS, LIFECYCLE_PROVIDER_IDS } from "../lib/session-providers";
+import { selectedProviders, useDataScope } from "../lib/dataScope";
+import { LIFECYCLE_PROVIDERS, SESSION_PROVIDER_IDS } from "../lib/session-providers";
 import { HideSessionButton } from "../components/HideSessionButton";
 import { SessionStatusBadge } from "../components/StatusBadge";
 import { TodoProgressIndicator } from "../components/TodoProgressIndicator";
@@ -287,20 +287,8 @@ function isTransientProcessSession(session: Session): boolean {
  *  `""` is the "all" pseudo-filter the server treats as no status constraint. */
 const SESSION_FILTERS = ["", "active", "waiting", "completed", "error", "abandoned"] as const;
 /** Stored session providers accepted by the page-local provider filter. */
-const SESSION_PROVIDER_FILTERS = [
-  "",
-  "claude",
-  "cursor",
-  "codex",
-  ...LIFECYCLE_PROVIDER_IDS,
-] as const;
+const SESSION_PROVIDER_FILTERS = ["", ...SESSION_PROVIDER_IDS] as const;
 type SessionProviderFilter = (typeof SESSION_PROVIDER_FILTERS)[number];
-/** Provider choices that make sense inside each global product scope. */
-const PROVIDER_FILTERS_BY_SCOPE: Record<ProviderScope, readonly SessionProviderFilter[]> = {
-  claude: ["", "claude", "cursor"],
-  codex: ["", "codex"],
-  both: SESSION_PROVIDER_FILTERS,
-};
 
 /**
  * Sessions page (`/sessions`): a server-paginated, searchable, sortable table of every session.
@@ -345,8 +333,10 @@ export function Sessions() {
   // so switching scope re-fetches; the actual `sources` param is injected by the
   // api layer (see lib/api.ts applyScope).
   const [scope] = useDataScope();
-  const providerScope = scope.provider ?? "claude";
-  const availableProviderFilters = PROVIDER_FILTERS_BY_SCOPE[providerScope];
+  const availableProviderFilters = useMemo<readonly SessionProviderFilter[]>(() => {
+    const providers = selectedProviders(scope);
+    return providers ? ["", ...providers] : SESSION_PROVIDER_FILTERS;
+  }, [scope]);
   const effectiveProviderFilter = availableProviderFilters.includes(providerFilter)
     ? providerFilter
     : "";
@@ -657,10 +647,7 @@ export function Sessions() {
           />
         </div>
 
-        {/* Provider selector. Its choices stay inside the product family the
-            user enabled in onboarding or Settings: Claude Code scope offers
-            Claude Code and Cursor, Codex scope offers Codex, and Both offers
-            all stored session providers. */}
+        {/* Intersect the page-local provider filter with the dashboard-wide selection. */}
         <div className="w-full shrink-0 sm:w-[160px] [&>div>button]:h-[38px]">
           <Select<SessionProviderFilter>
             value={effectiveProviderFilter}

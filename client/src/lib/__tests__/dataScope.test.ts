@@ -241,6 +241,38 @@ describe("dataScope store", () => {
     expect(m.activeProvidersParam()).toBe("claude");
   });
 
+  it("loads legacy scopes and persists exact provider selections separately from machines", async () => {
+    const m = await freshModule({ mode: "local", provider: "claude" });
+    expect(m.selectedProviders(m.getScope())).toEqual(["claude", "cursor"]);
+    expect(m.hasExactProviderScope()).toBe(false);
+
+    m.setScope({ ...m.getScope(), provider: ["hermes", "claude", "hermes", "antigravity"] });
+    expect(m.activeProvidersParam()).toBe("claude,hermes,antigravity");
+    expect(m.hasExactProviderScope()).toBe(true);
+    expect(m.activeProviderPreset(m.getScope())).toBeUndefined();
+    expect(m.activeSourcesParam()).toBe("local");
+
+    const reloaded = await freshModule(JSON.parse(localStorage.getItem(STORAGE_KEY)!));
+    expect(reloaded.selectedProviders(reloaded.getScope())).toEqual([
+      "claude",
+      "hermes",
+      "antigravity",
+    ]);
+    reloaded.setScope({ mode: "selected", selected: ["src_a"] });
+    expect(reloaded.activeProvidersParam()).toBe("claude,hermes,antigravity");
+    reloaded.setProviderScope("both");
+    expect(reloaded.activeProvidersParam()).toBeNull();
+    expect(reloaded.hasExactProviderScope()).toBe(false);
+    expect(reloaded.activeSourcesParam()).toBe("src_a");
+  });
+
+  it("drops unknown stored provider IDs and falls back when none are valid", async () => {
+    const subset = await freshModule({ provider: ["invalid", "dsh", "dsh"] });
+    expect(subset.activeProvidersParam()).toBe("dsh");
+    const invalid = await freshModule({ provider: ["invalid"] });
+    expect(invalid.activeProvidersParam()).toBe("claude");
+  });
+
   it("'selected' with an empty selection degrades to local-only (never empty app)", async () => {
     const m = await freshModule();
     m.setScope({ mode: "selected", selected: [] });

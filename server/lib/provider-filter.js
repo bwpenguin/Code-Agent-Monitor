@@ -1,9 +1,8 @@
 /**
  * @file provider-filter.js
  * @description Shared parsing and SQL filters for dashboard-wide product
- * scope plus exact stored-provider filters. The Claude product choice
- * intentionally includes Cursor sessions, matching onboarding, while a
- * singular provider filter can narrow one page to Claude or Cursor exactly.
+ * scope and exact stored-provider filters. Legacy Claude scopes include
+ * Cursor. Explicit provider selections match the listed IDs exactly.
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
@@ -28,10 +27,14 @@ function parseProviders(req) {
     ),
   ];
   if (providers.length === 0) return null;
-  // Cursor uses Claude-compatible lifecycle hooks but has its own transcript
-  // store and rate card. Product scope keeps the existing two-choice UX:
-  // "Claude Code" means the Claude-compatible family (Claude + Cursor).
-  if (providers.includes("claude") && !providers.includes("cursor")) providers.push("cursor");
+  // Keep the Claude-compatible preset for existing callers and onboarding.
+  if (
+    req.query.provider_match !== "exact" &&
+    providers.includes("claude") &&
+    !providers.includes("cursor")
+  ) {
+    providers.push("cursor");
+  }
   return providers;
 }
 

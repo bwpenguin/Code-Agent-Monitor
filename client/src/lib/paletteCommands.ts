@@ -402,7 +402,7 @@ export interface PaletteContext {
   /** Show or hide Tabby. */
   setTabbyEnabled: (enabled: boolean) => void;
   /** Current product scope (Claude-compatible, Codex, or both). */
-  providerScope: ProviderScope;
+  providerScope: ProviderScope | undefined;
   /** Change the product scope for the whole app. */
   setProviderScope: (scope: ProviderScope) => void;
   /** Run the update check, owned by the sidebar. */

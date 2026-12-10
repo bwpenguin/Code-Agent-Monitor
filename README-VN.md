@@ -366,7 +366,7 @@ Antigravity Desktop có cột tác tử riêng và đồng bộ tiêu đề gố
 
 Thẻ Hermes, WorkBuddy, Antigravity, DSH và CodeBuddy hiển thị hai đầu vào gần nhất khác nhau. Mở **Hội thoại** trong chi tiết phiên để xem từng lượt nhập. CodeBuddy hiển thị các đầu vào thu được sau khi thiết lập.
 
-> **Phạm vi nhà cung cấp và thư mục:** Cài đặt giữ lựa chọn tương thích Claude (Claude Code + Cursor) / Codex / Cả hai nhất quán trên toàn ứng dụng. Có thể chỉnh sửa thư mục Claude Code và Codex mà không cần khởi động lại dashboard; Cursor được tự động phát hiện từ `~/.cursor` hoặc `DASHBOARD_CURSOR_HOME`.
+> **Phạm vi nhà cung cấp và thư mục:** Trong **Cài đặt → Dữ liệu dashboard**, chọn nhóm nhà cung cấp cần xem hoặc chọn **Tất cả nhà cung cấp** để hiển thị mọi công cụ được hỗ trợ trên toàn dashboard. Có thể chỉnh sửa thư mục Claude Code và Codex mà không cần khởi động lại dashboard; Cursor được tự động phát hiện từ `~/.cursor` hoặc `DASHBOARD_CURSOR_HOME`.
 >
 > **Ranh giới an toàn cục bộ:** Chạy Agent chấp nhận mọi thư mục làm việc tuyệt đối đang tồn tại và chuẩn hóa trước khi dùng, nên vẫn hỗ trợ khởi chạy từ thư mục nhà và dự án gần đây. Nhà cung cấp webhook được lưu trữ bắt buộc dùng HTTPS; đích generic và n8n có thể dùng HTTP cho bên nhận cục bộ/tự lưu trữ, và quá trình gửi không theo redirect.
 

@@ -137,7 +137,7 @@
   },
   "display": {
     "title": "Dữ liệu dashboard",
-    "description": "Chọn phiên, token, chi phí và hoạt động của sản phẩm nào hiển thị trên toàn ứng dụng. Thay đổi có hiệu lực ngay và độc lập với bộ lọc nguồn dữ liệu máy.",
+    "description": "Chọn một hoặc nhiều nhà cung cấp, hoặc hiển thị tất cả. Lựa chọn này lọc phiên, hoạt động, token và chi phí trên toàn dashboard, độc lập với bộ lọc máy.",
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
