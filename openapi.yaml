@@ -167,7 +167,7 @@ components:
       schema:
         type: string
         example: claude,codex
-      description: 'Comma-separated stored providers to include: `claude`, `cursor`, `codex`, `hermes`, `codebuddy`, `workbuddy`, and/or `dsh`. Requesting `claude` also includes Cursor because the product scope groups their local workflows. Omit to include every provider.'
+      description: 'Comma-separated stored providers to include: `claude`, `cursor`, `codex`, `hermes`, `codebuddy`, `workbuddy`, `antigravity`, and/or `dsh`. Requesting `claude` also includes Cursor because the product scope groups their local workflows. Omit to include every provider.'
     ExactSessionProviderQuery:
       name: provider
       in: query
@@ -181,6 +181,7 @@ components:
           - hermes
           - codebuddy
           - workbuddy
+          - antigravity
           - dsh
       description: Exact stored provider for the Sessions list. Intersects the broader `providers` product scope instead of replacing it.
   schemas:
@@ -439,6 +440,7 @@ components:
             - hermes
             - codebuddy
             - workbuddy
+            - antigravity
             - dsh
         started_at:
           type: string
@@ -5621,7 +5623,7 @@ paths:
       tags:
         - Sessions
       summary: List available transcripts for a session
-      description: Lists every JSONL transcript file associated with a session — the main agent's transcript plus any subagent and compaction transcripts — by scanning the on-disk Claude project directory (live files, falling back to import-time snapshots). Read-only, no side effects. Each entry carries a best-effort `db_agent_id` resolved by matching transcripts to tracked agents (exact id first, then positional-by-time within each type group); it may be null when a transcript has no matching agent row. Used by the Conversation tab to populate the transcript switcher. Returns 404 with code `NOT_FOUND` when the session does not exist.
+      description: Lists every JSONL transcript file associated with a session — the main agent's transcript plus any subagent and compaction transcripts — by scanning the on-disk Claude project directory (live files, falling back to import-time snapshots). Read-only, no side effects. Each entry carries a best-effort `db_agent_id` resolved by matching transcripts to tracked agents (exact id first, then positional-by-time within each type group); it may be null when a transcript has no matching agent row. Lifecycle providers expose a main transcript when user inputs are available. Used by the Conversation tab to populate the transcript switcher. Returns 404 with code `NOT_FOUND` when the session does not exist.
       operationId: listSessionTranscripts
       parameters:
         - $ref: '#/components/parameters/SessionIdPath'
@@ -5667,7 +5669,7 @@ paths:
       tags:
         - Sessions
       summary: Stream messages from a specific transcript
-      description: 'Returns parsed, renderable messages from a provider transcript with cursor-based pagination, reading the live file and falling back to the durable import-time snapshot. Cursor main sessions additionally expose prompt history before JSONL exists; an incremental response with `refresh: true` is a latest window whose stable message ids should be merged in place during prompt-to-transcript hand-off. Pass `agent_id` to select a specific subagent or compaction transcript (default is the session''s main transcript). Pagination cursors are mutually exclusive: `after` reads live updates, `before` returns messages older than a line (load-on-scroll-up), and `offset` is legacy start-offset paging. `last_line`/`first_line` are the newest/oldest returned cursors. When the session, transcript file, or path cannot be found the endpoint degrades gracefully to an empty result (`messages: []`, `total: 0`, `has_more: false`) rather than erroring. Read-only, no side effects.'
+      description: 'Returns parsed, renderable messages from a provider transcript with cursor-based pagination, reading the live file and falling back to the durable import-time snapshot. Cursor main sessions additionally expose prompt history before JSONL exists; an incremental response with `refresh: true` is a latest window whose stable message ids should be merged in place during prompt-to-transcript hand-off. Hermes, WorkBuddy, Antigravity, DeepSeek DSH, and CodeBuddy expose original user inputs from their main sessions. Pass `agent_id` to select a specific subagent or compaction transcript where supported. Pagination cursors are mutually exclusive: `after` reads live updates, `before` returns messages older than a line (load-on-scroll-up), and `offset` is legacy start-offset paging. `last_line`/`first_line` are the newest/oldest returned cursors. When the session, transcript file, or path cannot be found the endpoint degrades gracefully to an empty result (`messages: []`, `total: 0`, `has_more: false`) rather than erroring. Read-only, no side effects.'
       operationId: getSessionTranscript
       parameters:
         - $ref: '#/components/parameters/SessionIdPath'
@@ -11594,6 +11596,7 @@ paths:
                         - hermes
                         - codebuddy
                         - workbuddy
+                        - antigravity
                         - dsh
                 - type: object
                   required:
@@ -11718,7 +11721,7 @@ paths:
       tags:
         - Hooks
       operationId: ingestLifecycleHook
-      summary: Apply a Hermes, CodeBuddy or DSH lifecycle event
+      summary: Apply a lightweight provider lifecycle event
       description: Applies lifecycle metadata transactionally. A duplicate, stale or inapplicable event returns applied=false. Send X-CCAM-Hook-Token when DASHBOARD_HOOK_TOKEN is configured.
       requestBody:
         required: true
@@ -11738,6 +11741,7 @@ paths:
                     - hermes
                     - codebuddy
                     - workbuddy
+                    - antigravity
                     - dsh
                 action:
                   type: string
@@ -11772,6 +11776,11 @@ paths:
                   maxLength: 240
                   nullable: true
                   description: Required for wait and resume.
+                user_input:
+                  type: string
+                  maxLength: 250000
+                  nullable: true
+                  description: Optional original user prompt from a CodeBuddy start hook.
                 cwd:
                   type: string
                   maxLength: 2048

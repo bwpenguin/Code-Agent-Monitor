@@ -2,7 +2,7 @@
 
 ### Plataforma de monitoreo en tiempo real para agentes Claude Code, Cursor y Codex 🚀
 
-Panel local para consultar sesiones, conversaciones, herramientas y costos de Claude Code, Cursor y Codex, además del estado en vivo de Hermes, WorkBuddy, CodeBuddy IDE / VS Code y DeepSeek DSH. Consulta la [rama de monitorización](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) y la [guía de integración](./docs/LIFECYCLE_PROVIDERS.md). El fork se basa en [el proyecto original de Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), que publica los instaladores y el marketplace originales.
+Panel local para consultar sesiones, conversaciones, herramientas y costos de Claude Code, Cursor y Codex, además del estado en vivo de Hermes, WorkBuddy, Antigravity, CodeBuddy IDE / VS Code y DeepSeek DSH. Consulta la [rama de monitorización](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) y la [guía de integración](./docs/LIFECYCLE_PROVIDERS.md). El fork se basa en [el proyecto original de Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), que publica los instaladores y el marketplace originales.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -361,6 +361,10 @@ En las sesiones locales de Codex, la tarjeta pasa a **Completada** al terminar e
 
 WorkBuddy Desktop tiene su propia columna de agente. El panel sincroniza los títulos de sesión desde la base de datos local de WorkBuddy. Ejecuta `node scripts/install-workbuddy-hooks.js` en el equipo del panel para añadir los hooks y luego inicia un turno nuevo en WorkBuddy.
 
+Antigravity Desktop tiene su propia columna de agente y sincroniza los títulos originales desde su base de datos local de conversaciones. El panel detecta las conversaciones locales automáticamente. Instala los hooks opcionales con `node scripts/install-antigravity-hooks.js` para detectar las solicitudes de elección.
+
+Las tarjetas de Hermes, WorkBuddy, Antigravity, DSH y CodeBuddy muestran las dos últimas entradas distintas. Abre **Conversación** en los detalles de la sesión para ver cada turno. CodeBuddy muestra las entradas capturadas después de la activación.
+
 > **Alcance y homes de los proveedores:** Configuración mantiene coherente en toda la aplicación la elección Claude-compatible (Claude Code + Cursor), Codex o Ambos. Los homes de Claude Code y Codex se pueden editar sin reiniciar el panel. Cursor se detecta automáticamente desde `~/.cursor` o `DASHBOARD_CURSOR_HOME`.
 >
 > **Límites de seguridad local:** Ejecutar agente acepta cualquier directorio de trabajo absoluto existente y lo canoniza antes de usarlo, por lo que se mantienen los inicios desde el home y proyectos recientes. Los proveedores de webhooks alojados exigen HTTPS. Los destinos generic y n8n pueden usar HTTP para receptores locales o autoalojados, y la entrega nunca sigue redirecciones.
@@ -546,10 +550,10 @@ stateDiagram-v2
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse (tool completed)
     working --> waiting: Stop, non-error
-    working --> waiting: Codex / Hermes input request
-    working --> completed: Codex or Hermes turn completed
-    completed --> working: Codex or Hermes new turn
-    working --> completed: Codex or Hermes turn interrupted
+    working --> waiting: Explicit user input request
+    working --> completed: Turn-based provider finishes
+    completed --> working: Turn-based provider starts a new turn
+    working --> completed: Turn-based provider is interrupted
     working --> waiting: Notification (input prompt)
     working --> waiting: Esc cancel (watchdog marker or idle timeout)
     waiting --> error: Stop with error
@@ -578,10 +582,10 @@ stateDiagram-v2
     active --> active: SessionStart compact (mid-turn — state preserved, no flag)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
     active --> waiting: Stop, non-error
-    active --> waiting: Codex / Hermes input request
-    active --> completed: Codex or Hermes turn completed
-    completed --> active: Codex or Hermes new turn
-    active --> abandoned: Codex or Hermes turn interrupted
+    active --> waiting: Explicit user input request
+    active --> completed: Turn-based provider finishes
+    completed --> active: Turn-based provider starts a new turn
+    active --> abandoned: Turn-based provider is interrupted
     active --> waiting: Permission Notification (agent → waiting)
     active --> waiting: Esc cancel (watchdog marker or idle timeout)
     active --> error: Stop, stop_reason=error

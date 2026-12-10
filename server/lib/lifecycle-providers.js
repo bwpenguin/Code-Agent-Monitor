@@ -7,6 +7,7 @@ const LIFECYCLE_PROVIDERS = Object.freeze({
   hermes: "Hermes",
   codebuddy: "CodeBuddy",
   workbuddy: "WorkBuddy",
+  antigravity: "Antigravity",
   dsh: "DSH",
 });
 

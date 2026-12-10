@@ -8,6 +8,10 @@ window.__WIKI_CONTENT_I18N = {
   zh: {
     "WorkBuddy Desktop has its own Agent column. Cards use titles from the local WorkBuddy database. Install the live hooks with <code>node scripts/install-workbuddy-hooks.js</code> on the dashboard host, then start a new WorkBuddy turn.":
       "WorkBuddy 桌面版有独立的 Agent 列。 卡片使用本机 WorkBuddy 数据库里的会话标题。在看板主机上运行 <code>node scripts/install-workbuddy-hooks.js</code> 安装实时 Hook 后，在 WorkBuddy 中开启新一轮。",
+    "Antigravity Desktop uses its own Agent column and syncs the original titles from its local conversation database. The dashboard discovers desktop conversations automatically. Install the optional hooks with <code>node scripts/install-antigravity-hooks.js</code> to capture choice requests.":
+      "Antigravity 桌面版有独立的 Agent 列，并从本地会话数据库同步原始标题。看板会自动发现本机会话。运行 <code>node scripts/install-antigravity-hooks.js</code> 安装可选 Hook，即可监控选择请求。",
+    "Hermes, WorkBuddy, Antigravity, DSH, and CodeBuddy cards preview the two latest distinct inputs. Open <strong>Conversation</strong> in the session details for each user turn. CodeBuddy shows inputs captured after setup.":
+      "Hermes、WorkBuddy、Antigravity、DSH 和 CodeBuddy 的卡片预览最近两条不同的用户输入。在会话详情中打开 <strong>对话</strong> 可查看每轮输入。CodeBuddy 显示接入后捕获的输入。",
     "When the dashboard asks for an access token, paste the configured token and open the dashboard. The browser remembers a verified token for this address. A first network visit shows all providers. Clear a saved provider filter with All providers above the page.":
       "看板要求输入访问令牌时，粘贴已配置的令牌并进入看板。浏览器会记住此地址已验证的令牌。 首次通过局域网访问时会显示所有 Agent。点击页面上方的「全部来源」可清除已保存的 Agent 筛选。",
     "Hermes, CodeBuddy IDE / VS Code, and DSH can report live session status, approvals, and turn completion. Select <strong>All providers</strong> in Display settings to see them.":
@@ -1527,6 +1531,10 @@ window.__WIKI_CONTENT_I18N = {
   vi: {
     "WorkBuddy Desktop has its own Agent column. Cards use titles from the local WorkBuddy database. Install the live hooks with <code>node scripts/install-workbuddy-hooks.js</code> on the dashboard host, then start a new WorkBuddy turn.":
       "WorkBuddy Desktop có cột tác tử riêng. Thẻ dùng tiêu đề phiên từ cơ sở dữ liệu WorkBuddy cục bộ. Chạy <code>node scripts/install-workbuddy-hooks.js</code> trên máy chạy bảng điều khiển để cài hook, rồi bắt đầu lượt mới.",
+    "Antigravity Desktop uses its own Agent column and syncs the original titles from its local conversation database. The dashboard discovers desktop conversations automatically. Install the optional hooks with <code>node scripts/install-antigravity-hooks.js</code> to capture choice requests.":
+      "Antigravity Desktop có cột tác tử riêng và đồng bộ tiêu đề gốc từ cơ sở dữ liệu phiên cục bộ. Bảng điều khiển tự phát hiện các phiên trên máy. Chạy <code>node scripts/install-antigravity-hooks.js</code> để cài hook tùy chọn và theo dõi các yêu cầu chọn đáp án.",
+    "Hermes, WorkBuddy, Antigravity, DSH, and CodeBuddy cards preview the two latest distinct inputs. Open <strong>Conversation</strong> in the session details for each user turn. CodeBuddy shows inputs captured after setup.":
+      "Thẻ Hermes, WorkBuddy, Antigravity, DSH và CodeBuddy hiển thị hai đầu vào gần nhất khác nhau. Mở <strong>Hội thoại</strong> trong chi tiết phiên để xem từng lượt nhập. CodeBuddy hiển thị các đầu vào thu được sau khi thiết lập.",
     "When the dashboard asks for an access token, paste the configured token and open the dashboard. The browser remembers a verified token for this address. A first network visit shows all providers. Clear a saved provider filter with All providers above the page.":
       "Khi bảng điều khiển yêu cầu mã truy cập, dán mã đã cấu hình rồi mở bảng điều khiển. Trình duyệt sẽ nhớ mã đã xác minh cho địa chỉ này. Lần truy cập qua mạng đầu tiên hiển thị mọi nhà cung cấp. Chọn Tất cả nhà cung cấp ở đầu trang để xóa bộ lọc đã lưu.",
     "Hermes, CodeBuddy IDE / VS Code, and DSH can report live session status, approvals, and turn completion. Select <strong>All providers</strong> in Display settings to see them.":
@@ -3071,6 +3079,10 @@ window.__WIKI_CONTENT_I18N = {
   ko: {
     "WorkBuddy Desktop has its own Agent column. Cards use titles from the local WorkBuddy database. Install the live hooks with <code>node scripts/install-workbuddy-hooks.js</code> on the dashboard host, then start a new WorkBuddy turn.":
       "WorkBuddy 데스크톱은 별도의 에이전트 열을 사용합니다. 카드는 로컬 WorkBuddy 데이터베이스의 세션 제목을 사용합니다. 대시보드 호스트에서 <code>node scripts/install-workbuddy-hooks.js</code>를 실행해 훅을 설치한 뒤 새 턴을 시작하세요.",
+    "Antigravity Desktop uses its own Agent column and syncs the original titles from its local conversation database. The dashboard discovers desktop conversations automatically. Install the optional hooks with <code>node scripts/install-antigravity-hooks.js</code> to capture choice requests.":
+      "Antigravity 데스크톱은 별도의 에이전트 열을 사용하며 로컬 대화 데이터베이스에서 원래 제목을 동기화합니다. 대시보드는 로컬 대화를 자동으로 찾습니다. <code>node scripts/install-antigravity-hooks.js</code>로 선택 사항인 훅을 설치하면 응답 선택 요청을 확인할 수 있습니다.",
+    "Hermes, WorkBuddy, Antigravity, DSH, and CodeBuddy cards preview the two latest distinct inputs. Open <strong>Conversation</strong> in the session details for each user turn. CodeBuddy shows inputs captured after setup.":
+      "Hermes, WorkBuddy, Antigravity, DSH, CodeBuddy 카드에는 서로 다른 최근 입력 두 개가 표시됩니다. 세션 상세 정보의 <strong>대화</strong>에서 각 사용자 입력을 볼 수 있습니다. CodeBuddy는 설정 이후 수집한 입력을 표시합니다.",
     "When the dashboard asks for an access token, paste the configured token and open the dashboard. The browser remembers a verified token for this address. A first network visit shows all providers. Clear a saved provider filter with All providers above the page.":
       "대시보드에서 액세스 토큰을 요청하면 설정된 토큰을 붙여넣고 대시보드를 여세요. 브라우저가 이 주소에 대해 확인된 토큰을 저장합니다. 네트워크 첫 방문에는 전체 제공자를 표시합니다. 페이지 위의 모든 제공자를 눌러 저장된 필터를 지울 수 있습니다.",
     "Hermes, CodeBuddy IDE / VS Code, and DSH can report live session status, approvals, and turn completion. Select <strong>All providers</strong> in Display settings to see them.":
@@ -4565,6 +4577,10 @@ window.__WIKI_CONTENT_I18N = {
   es: {
     "WorkBuddy Desktop has its own Agent column. Cards use titles from the local WorkBuddy database. Install the live hooks with <code>node scripts/install-workbuddy-hooks.js</code> on the dashboard host, then start a new WorkBuddy turn.":
       "WorkBuddy Desktop tiene su propia columna de agente. Las tarjetas usan los títulos de la base de datos local de WorkBuddy. Ejecuta <code>node scripts/install-workbuddy-hooks.js</code> en el equipo del panel para instalar los hooks y luego inicia un turno nuevo.",
+    "Antigravity Desktop uses its own Agent column and syncs the original titles from its local conversation database. The dashboard discovers desktop conversations automatically. Install the optional hooks with <code>node scripts/install-antigravity-hooks.js</code> to capture choice requests.":
+      "Antigravity Desktop tiene su propia columna de agente y sincroniza los títulos originales desde su base de datos local de conversaciones. El panel detecta las conversaciones locales automáticamente. Instala los hooks opcionales con <code>node scripts/install-antigravity-hooks.js</code> para detectar las solicitudes de elección.",
+    "Hermes, WorkBuddy, Antigravity, DSH, and CodeBuddy cards preview the two latest distinct inputs. Open <strong>Conversation</strong> in the session details for each user turn. CodeBuddy shows inputs captured after setup.":
+      "Las tarjetas de Hermes, WorkBuddy, Antigravity, DSH y CodeBuddy muestran las dos últimas entradas distintas. Abre <strong>Conversación</strong> en los detalles de la sesión para ver cada turno. CodeBuddy muestra las entradas capturadas después de la activación.",
     "When the dashboard asks for an access token, paste the configured token and open the dashboard. The browser remembers a verified token for this address. A first network visit shows all providers. Clear a saved provider filter with All providers above the page.":
       "Cuando el panel solicite un token de acceso, pega el token configurado y abre el panel. El navegador recordará el token validado para esta dirección. La primera visita por red muestra todos los proveedores. Selecciona Todos los proveedores encima de la página para quitar el filtro guardado.",
     "Hermes, CodeBuddy IDE / VS Code, and DSH can report live session status, approvals, and turn completion. Select <strong>All providers</strong> in Display settings to see them.":

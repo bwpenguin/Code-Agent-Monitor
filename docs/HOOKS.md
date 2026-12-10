@@ -953,4 +953,4 @@ For server-side processing, see [server/README.md](../server/README.md).
 
 ## Hermes, CodeBuddy and DSH
 
-The [lifecycle provider setup guide](./LIFECYCLE_PROVIDERS.md) covers the Hermes JSONL stream, WorkBuddy Desktop and CodeBuddy IDE command hooks, and the DSH Cordis plugin. Their normalized actions project onto the usual session and agent lifecycle. Hermes and WorkBuddy move to Completed after a successful turn and becomes Active on the next turn. A pending approval or an unanswered structured request puts it in Waiting. CodeBuddy and DSH leave a finished turn Waiting for the next prompt or an explicit close.
+The [lifecycle provider setup guide](./LIFECYCLE_PROVIDERS.md) covers the Hermes JSONL stream, WorkBuddy Desktop, Antigravity Desktop, and CodeBuddy IDE command hooks, and the DSH Cordis plugin. Their normalized actions project onto the usual session and agent lifecycle. Hermes, WorkBuddy, and Antigravity move to Completed after a successful turn and become Active on the next turn. A pending approval or an unanswered structured request puts it in Waiting. CodeBuddy and DSH leave a finished turn Waiting for the next prompt or an explicit close.

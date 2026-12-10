@@ -234,10 +234,10 @@ stateDiagram-v2
     active --> active: SessionStart compact (mid-turn — state preserved)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
     active --> waiting: Stop (non-error) / Permission Notification
-    active --> waiting: Codex / Hermes input request
-    active --> completed: Codex or Hermes turn completed
-    completed --> active: Codex or Hermes new turn
-    active --> abandoned: Codex or Hermes turn interrupted
+    active --> waiting: Explicit user input request
+    active --> completed: Turn-based provider finishes
+    completed --> active: Turn-based provider starts a new turn
+    active --> abandoned: Turn-based provider is interrupted
     active --> waiting: Esc cancel (watchdog marker or idle timeout)
     active --> error: Stop (stop_reason=error)
     waiting --> completed: SessionEnd
@@ -307,10 +307,10 @@ stateDiagram-v2
     Running --> Running: PreToolUse (set current_tool)
     Running --> Running: PostToolUse (increment tokens, cost)
     Running --> Waiting: Stop (non-error)
-    Running --> Waiting: Codex / Hermes input request
-    Running --> Completed: Codex or Hermes turn completed
-    Completed --> Running: Codex or Hermes new turn
-    Running --> Completed: Codex or Hermes turn interrupted
+    Running --> Waiting: Explicit user input request
+    Running --> Completed: Turn-based provider finishes
+    Completed --> Running: Turn-based provider starts a new turn
+    Running --> Completed: Turn-based provider is interrupted
     Running --> Completed: SessionEnd/SubagentStop hook
     Running --> Failed: Error during processing
     Completed --> [*]
@@ -1040,7 +1040,7 @@ For API usage, see [docs/API.md](./API.md).
 
 ## Lifecycle providers
 
-`sessions.provider` also accepts `hermes`, `codebuddy`, `workbuddy`, and `dsh`. A namespaced session key contains the provider and the base64url-encoded native ID. `lifecycle_state` stores the current turn, phase, observed timestamp and pending request IDs. Hermes and WorkBuddy project the finished phase to Completed and the blocked phase to Waiting. The next turn reuses the same durable session. `lifecycle_receipts` stores processed event and previously opened turn keys. Both belong to the session and cascade on deletion. `lifecycle_streams` stores the identity, byte offset and boundary digest of a Hermes event log. `lifecycle_hermes_children` remembers proven child IDs observed in the stream or native state.
+`sessions.provider` also accepts `hermes`, `codebuddy`, `workbuddy`, `antigravity`, and `dsh`. A namespaced session key contains the provider and the base64url-encoded native ID. `lifecycle_state` stores the current turn, phase, observed timestamp and pending request IDs. Hermes, WorkBuddy, and Antigravity project the finished phase to Completed and the blocked phase to Waiting. The next turn reuses the same durable session. `lifecycle_receipts` stores processed event and previously opened turn keys. `lifecycle_user_inputs` stores CodeBuddy prompts by event and session ID with cascading deletion. Hermes, WorkBuddy, Antigravity, and DSH inputs are read from their native stores on demand. Lifecycle state and receipts belong to the session and cascade on deletion. `lifecycle_streams` stores the identity, byte offset and boundary digest of a Hermes event log. `lifecycle_hermes_children` remembers proven child IDs observed in the stream or native state.
 
 One transaction writes state, event receipts, dashboard rows, and the Hermes cursor when applicable. The existing WebSocket messages publish after the transaction commits.
 

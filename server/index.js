@@ -579,6 +579,7 @@ function startBackgroundServices() {
   }
   require("./lib/hermes-lifecycle").startHermesSessionSync();
   require("./lib/workbuddy-titles").startWorkBuddyTitleSync();
+  require("./lib/antigravity-sync").startAntigravitySync();
   // A new Codex TUI has no provider session id until its first prompt. Keep a
   // process-only card in memory for that brief window. Durable rollout/state
   // ingestion remains unchanged and takes over as soon as Codex exposes an id.

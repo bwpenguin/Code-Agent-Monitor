@@ -2,7 +2,7 @@
 
 ### Claude Code, Cursor & Codex 에이전트 활동을 위한 실시간 모니터링 플랫폼 🚀
 
-Claude Code, Cursor, Codex의 세션, 대화, 도구와 비용을 조회하고 Hermes, WorkBuddy, CodeBuddy IDE / VS Code, DeepSeek DSH의 세션 상태를 실시간으로 확인하는 로컬 대시보드입니다. [모니터링 브랜치](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor)와 [연동 가이드](./docs/LIFECYCLE_PROVIDERS.md)를 참조하세요. 이 포크는 [Son Nguyen의 원본 프로젝트](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)를 기반으로 하며, 설치 프로그램과 마켓플레이스는 업스트림에서 배포합니다.
+Claude Code, Cursor, Codex의 세션, 대화, 도구와 비용을 조회하고 Hermes, WorkBuddy, Antigravity, CodeBuddy IDE / VS Code, DeepSeek DSH의 세션 상태를 실시간으로 확인하는 로컬 대시보드입니다. [모니터링 브랜치](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor)와 [연동 가이드](./docs/LIFECYCLE_PROVIDERS.md)를 참조하세요. 이 포크는 [Son Nguyen의 원본 프로젝트](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)를 기반으로 하며, 설치 프로그램과 마켓플레이스는 업스트림에서 배포합니다.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-Agent_Monitoring-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -361,6 +361,10 @@ flowchart LR
 
 WorkBuddy 데스크톱은 별도의 에이전트 열을 사용합니다. 대시보드는 로컬 WorkBuddy 데이터베이스에서 세션 제목을 동기화합니다. 대시보드 호스트에서 `node scripts/install-workbuddy-hooks.js`를 실행해 훅을 추가한 뒤 WorkBuddy에서 새 턴을 시작하세요.
 
+Antigravity 데스크톱은 별도의 에이전트 열을 사용하며 로컬 대화 데이터베이스에서 원래 제목을 동기화합니다. 대시보드는 로컬 대화를 자동으로 찾습니다. `node scripts/install-antigravity-hooks.js`로 선택 사항인 훅을 설치하면 응답 선택 요청을 확인할 수 있습니다.
+
+Hermes, WorkBuddy, Antigravity, DSH, CodeBuddy 카드에는 서로 다른 최근 입력 두 개가 표시됩니다. 세션 상세 정보의 **대화**에서 각 사용자 입력을 볼 수 있습니다. CodeBuddy는 설정 이후 수집한 입력을 표시합니다.
+
 > **Provider 범위와 home:** Settings는 Claude 호환(Claude Code + Cursor) / Codex / Both 선택을 앱 전체에서 일관되게 유지합니다. Claude Code와 Codex home은 대시보드를 재시작하지 않고 편집할 수 있으며, Cursor는 `~/.cursor` 또는 `DASHBOARD_CURSOR_HOME`에서 자동으로 검색됩니다.
 >
 > **로컬 안전 경계:** Run Agent는 존재하는 모든 절대 작업 디렉터리를 허용하고 사용 전에 경로를 canonicalize하므로 home과 최근 프로젝트 실행을 계속 지원합니다. Hosted webhook provider는 HTTPS가 필요합니다. Generic과 n8n target은 로컬 또는 self-hosted receiver에 HTTP를 사용할 수 있으며, 전달은 redirect를 따르지 않습니다.
@@ -549,10 +553,10 @@ stateDiagram-v2
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse (tool completed)
     working --> waiting: Stop, non-error
-    working --> waiting: Codex / Hermes input request
-    working --> completed: Codex or Hermes turn completed
-    completed --> working: Codex or Hermes new turn
-    working --> completed: Codex or Hermes turn interrupted
+    working --> waiting: Explicit user input request
+    working --> completed: Turn-based provider finishes
+    completed --> working: Turn-based provider starts a new turn
+    working --> completed: Turn-based provider is interrupted
     working --> waiting: Notification (input prompt)
     working --> waiting: Esc cancel (watchdog marker or idle timeout)
     waiting --> error: Stop with error
@@ -581,10 +585,10 @@ stateDiagram-v2
     active --> active: SessionStart compact (턴 도중 — 상태 유지, 플래그 없음)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
     active --> waiting: Stop, non-error
-    active --> waiting: Codex / Hermes input request
-    active --> completed: Codex or Hermes turn completed
-    completed --> active: Codex or Hermes new turn
-    active --> abandoned: Codex or Hermes turn interrupted
+    active --> waiting: Explicit user input request
+    active --> completed: Turn-based provider finishes
+    completed --> active: Turn-based provider starts a new turn
+    active --> abandoned: Turn-based provider is interrupted
     active --> waiting: Permission Notification (agent → waiting)
     active --> waiting: Esc cancel (watchdog marker or idle timeout)
     active --> error: Stop, stop_reason=error

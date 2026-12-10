@@ -2,7 +2,7 @@
 
 ### Nền tảng giám sát thời gian thực cho hoạt động Agent Claude Code, Cursor & Codex 🚀
 
-Bảng điều khiển chạy cục bộ để theo dõi phiên, hội thoại, công cụ và chi phí của Claude Code, Cursor và Codex, cùng trạng thái trực tiếp của Hermes, WorkBuddy, CodeBuddy IDE / VS Code và DeepSeek DSH. Xem [nhánh giám sát](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) và [hướng dẫn kết nối](./docs/LIFECYCLE_PROVIDERS.md). Bản fork dựa trên [dự án gốc của Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), nơi phát hành trình cài đặt và marketplace.
+Bảng điều khiển chạy cục bộ để theo dõi phiên, hội thoại, công cụ và chi phí của Claude Code, Cursor và Codex, cùng trạng thái trực tiếp của Hermes, WorkBuddy, Antigravity, CodeBuddy IDE / VS Code và DeepSeek DSH. Xem [nhánh giám sát](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) và [hướng dẫn kết nối](./docs/LIFECYCLE_PROVIDERS.md). Bản fork dựa trên [dự án gốc của Son Nguyen](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), nơi phát hành trình cài đặt và marketplace.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-Agent_Monitoring-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -362,6 +362,10 @@ Với phiên Codex cục bộ, thẻ chuyển sang **Hoàn thành** khi lượt 
 
 WorkBuddy Desktop có cột tác tử riêng. Bảng điều khiển đồng bộ tiêu đề phiên từ cơ sở dữ liệu WorkBuddy cục bộ. Chạy `node scripts/install-workbuddy-hooks.js` trên máy chạy bảng điều khiển để bổ sung hook, rồi bắt đầu lượt mới trong WorkBuddy.
 
+Antigravity Desktop có cột tác tử riêng và đồng bộ tiêu đề gốc từ cơ sở dữ liệu phiên cục bộ. Bảng điều khiển tự phát hiện các phiên trên máy. Chạy `node scripts/install-antigravity-hooks.js` để cài hook tùy chọn và theo dõi các yêu cầu chọn đáp án.
+
+Thẻ Hermes, WorkBuddy, Antigravity, DSH và CodeBuddy hiển thị hai đầu vào gần nhất khác nhau. Mở **Hội thoại** trong chi tiết phiên để xem từng lượt nhập. CodeBuddy hiển thị các đầu vào thu được sau khi thiết lập.
+
 > **Phạm vi nhà cung cấp và thư mục:** Cài đặt giữ lựa chọn tương thích Claude (Claude Code + Cursor) / Codex / Cả hai nhất quán trên toàn ứng dụng. Có thể chỉnh sửa thư mục Claude Code và Codex mà không cần khởi động lại dashboard; Cursor được tự động phát hiện từ `~/.cursor` hoặc `DASHBOARD_CURSOR_HOME`.
 >
 > **Ranh giới an toàn cục bộ:** Chạy Agent chấp nhận mọi thư mục làm việc tuyệt đối đang tồn tại và chuẩn hóa trước khi dùng, nên vẫn hỗ trợ khởi chạy từ thư mục nhà và dự án gần đây. Nhà cung cấp webhook được lưu trữ bắt buộc dùng HTTPS; đích generic và n8n có thể dùng HTTP cho bên nhận cục bộ/tự lưu trữ, và quá trình gửi không theo redirect.
@@ -547,10 +551,10 @@ stateDiagram-v2
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse (tool hoàn tất)
     working --> waiting: Stop, không lỗi
-    working --> waiting: Codex / Hermes input request
-    working --> completed: Codex or Hermes turn completed
-    completed --> working: Codex or Hermes new turn
-    working --> completed: Codex or Hermes turn interrupted
+    working --> waiting: Explicit user input request
+    working --> completed: Turn-based provider finishes
+    completed --> working: Turn-based provider starts a new turn
+    working --> completed: Turn-based provider is interrupted
     working --> waiting: Notification (yêu cầu input)
     working --> waiting: Esc cancel (watchdog marker hoặc idle timeout)
     waiting --> error: Stop có lỗi
@@ -579,10 +583,10 @@ stateDiagram-v2
     active --> active: SessionStart compact (giữa lượt — giữ nguyên trạng thái, không cờ)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
     active --> waiting: Stop, không lỗi
-    active --> waiting: Codex / Hermes input request
-    active --> completed: Codex or Hermes turn completed
-    completed --> active: Codex or Hermes new turn
-    active --> abandoned: Codex or Hermes turn interrupted
+    active --> waiting: Explicit user input request
+    active --> completed: Turn-based provider finishes
+    completed --> active: Turn-based provider starts a new turn
+    active --> abandoned: Turn-based provider is interrupted
     active --> waiting: Notification xin quyền (agent → waiting)
     active --> waiting: Esc cancel (watchdog marker hoặc idle timeout)
     active --> error: Stop, stop_reason=error

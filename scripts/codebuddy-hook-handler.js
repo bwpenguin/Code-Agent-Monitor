@@ -95,6 +95,8 @@ function codeBuddyEvent(data, now = Date.now()) {
     timestamp_ms: timestampMs,
     cwd: data.cwd,
     tool,
+    user_input:
+      kind === "UserPromptSubmit" && typeof data.prompt === "string" ? data.prompt : undefined,
   };
 }
 

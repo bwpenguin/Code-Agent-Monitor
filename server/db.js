@@ -258,6 +258,14 @@ db.exec(`
     session_id TEXT PRIMARY KEY
   );
 
+  CREATE TABLE IF NOT EXISTS lifecycle_user_inputs (
+    event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    content TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_lifecycle_user_inputs_session
+    ON lifecycle_user_inputs(session_id, event_id);
+
   CREATE TABLE IF NOT EXISTS lifecycle_streams (
     path TEXT PRIMARY KEY,
     identity TEXT NOT NULL,

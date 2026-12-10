@@ -501,7 +501,7 @@ Claude turn-duration ingestion assigns each `TurnDuration` a stable transcript i
 | ------ | ------------------ | ---------------------------------------------- |
 | `POST` | `/api/hooks/event` | Ingest one Claude Code hook event envelope     |
 | `POST` | `/api/hooks/codex` | Acknowledge a Codex lifecycle notification and asynchronously ingest its rollout (or, for a rollout-less run, the payload itself) |
-| `POST` | `/api/hooks/lifecycle` | Apply normalized Hermes, WorkBuddy, CodeBuddy, or DSH lifecycle metadata. Hermes and WorkBuddy report Completed on turn finish, Active on a new turn, and Waiting for pending input. |
+| `POST` | `/api/hooks/lifecycle` | Apply normalized Hermes, WorkBuddy, Antigravity, CodeBuddy, or DSH lifecycle metadata. Hermes, WorkBuddy, and Antigravity report Completed on turn finish, Active on a new turn, and Waiting for pending input. |
 | `POST` | `/api/hooks/ingest-batch` | Third session-data ingestion path (see [Remote Data Sources](#remote-data-sources) for the other two): a roaming/NAT'd machine the dashboard can never reach to pull FROM pushes a batch of its own session data instead |
 | `POST` | `/api/hooks/ingest-transcript` | Append a registered remote-push Claude session's main or subagent transcript JSONL in offset-checked chunks |
 
@@ -1172,10 +1172,10 @@ stateDiagram-v2
     active --> active: SessionStart compact (mid-turn — state preserved, no flag)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
     active --> waiting: Stop (non-error)
-    active --> waiting: Codex / Hermes input request
-    active --> completed: Codex or Hermes turn completed
-    completed --> active: Codex or Hermes new turn
-    active --> abandoned: Codex or Hermes turn interrupted
+    active --> waiting: Explicit user input request
+    active --> completed: Turn-based provider finishes
+    completed --> active: Turn-based provider starts a new turn
+    active --> abandoned: Turn-based provider is interrupted
     active --> waiting: Permission Notification (agent → waiting)
     active --> waiting: Esc cancel (watchdog marker or idle timeout)
     active --> error: Stop (stop_reason=error)
@@ -1205,10 +1205,10 @@ stateDiagram-v2
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse (tool completed)
     working --> waiting: Stop (non-error)
-    working --> waiting: Codex / Hermes input request
-    working --> completed: Codex or Hermes turn completed
-    completed --> working: Codex or Hermes new turn
-    working --> completed: Codex or Hermes turn interrupted
+    working --> waiting: Explicit user input request
+    working --> completed: Turn-based provider finishes
+    completed --> working: Turn-based provider starts a new turn
+    working --> completed: Turn-based provider is interrupted
     working --> waiting: Notification (input prompt)
     working --> waiting: Esc cancel (watchdog marker or idle timeout)
     waiting --> error: Stop with error
@@ -1842,6 +1842,6 @@ Remote retries preserve `last_error` and the status-message `error` field while 
 
 The built-in SQLite adapter isolates nested transaction callbacks with savepoints, so a failed session import rolls back without aborting the surrounding batch. API reader failures retain their HTTP status and use a structured JSON error without SQL details or a stack. Changing connection settings or disabling a syncing source resets its obsolete live status while preserving the last successful receipt.
 
-See [Lifecycle provider setup](../docs/LIFECYCLE_PROVIDERS.md) for the Hermes tailer and the WorkBuddy, CodeBuddy, and DSH hook senders. WorkBuddy titles refresh by session ID from the desktop SQLite database.
+See [Lifecycle provider setup](../docs/LIFECYCLE_PROVIDERS.md) for the Hermes tailer and the WorkBuddy, Antigravity, CodeBuddy, and DSH hook senders. The session and transcript routes expose user inputs for lifecycle providers. Hermes, WorkBuddy, Antigravity, and DSH read native transcripts. CodeBuddy uses captured prompt hooks. WorkBuddy titles refresh from its desktop SQLite database. Antigravity discovers conversations and reconciles titles and turn states from its local summaries.
 
 `POST /api/sessions/{id}/hide` pauses visibility until new provider activity. `POST /api/sessions/hide` hides all sessions in one provider or status column within the requested data scope. `GET /api/sessions`, `GET /api/agents`, and `GET /api/events` omit hidden sessions and Codex Guardian review threads when called with `monitoring=1`.

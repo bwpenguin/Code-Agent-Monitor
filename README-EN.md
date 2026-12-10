@@ -2,7 +2,7 @@
 
 ### Real-time monitoring platform for Claude Code, Cursor & Codex agent activity 🚀
 
-A local-first dashboard for Claude Code, Cursor, and Codex sessions, conversations, tool use, and cost, plus live lifecycle monitoring for Hermes, WorkBuddy, CodeBuddy IDE / VS Code, and DeepSeek DSH. See the [monitoring branch](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) and the [provider setup guide](./docs/LIFECYCLE_PROVIDERS.md). The fork builds on [Son Nguyen's original project](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), which publishes the upstream installers and marketplace.
+A local-first dashboard for Claude Code, Cursor, and Codex sessions, conversations, tool use, and cost, plus live lifecycle monitoring for Hermes, WorkBuddy, Antigravity, CodeBuddy IDE / VS Code, and DeepSeek DSH. See the [monitoring branch](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor) and the [provider setup guide](./docs/LIFECYCLE_PROVIDERS.md). The fork builds on [Son Nguyen's original project](https://github.com/hoangsonww/Claude-Code-Agent-Monitor), which publishes the upstream installers and marketplace.
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -362,6 +362,10 @@ For local Codex sessions, a finished turn moves the card to **Completed**. The n
 
 WorkBuddy Desktop uses its own Agent column. The dashboard syncs titles from the local WorkBuddy database. Run `node scripts/install-workbuddy-hooks.js` on the dashboard host to append the monitoring hooks, then start a new WorkBuddy turn.
 
+Antigravity Desktop uses its own Agent column and syncs the original titles from its local conversation database. The dashboard discovers desktop conversations automatically. Install the optional hooks with `node scripts/install-antigravity-hooks.js` to capture choice requests.
+
+Hermes, WorkBuddy, Antigravity, DSH, and CodeBuddy cards preview the two latest distinct inputs. Open **Conversation** in the session details for each user turn. CodeBuddy shows inputs captured after setup.
+
 > **Provider scope and homes:** Settings keeps the Claude-compatible (Claude Code + Cursor) / Codex / Both choice globally consistent. Claude Code and Codex homes remain editable without restarting the dashboard; Cursor is discovered automatically from `~/.cursor` or `DASHBOARD_CURSOR_HOME`.
 >
 > **Local safety boundaries:** Run Agent accepts any existing absolute working directory and canonicalizes it before use, so home and recent-project launches remain supported. Hosted webhook providers require HTTPS; generic and n8n targets may use HTTP for local/self-hosted receivers, and delivery never follows redirects.
@@ -547,10 +551,10 @@ stateDiagram-v2
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse (tool completed)
     working --> waiting: Stop, non-error
-    working --> waiting: Codex / Hermes input request
-    working --> completed: Codex or Hermes turn completed
-    completed --> working: Codex or Hermes new turn
-    working --> completed: Codex or Hermes turn interrupted
+    working --> waiting: Explicit user input request
+    working --> completed: Turn-based provider finishes
+    completed --> working: Turn-based provider starts a new turn
+    working --> completed: Turn-based provider is interrupted
     working --> waiting: Notification (input prompt)
     working --> waiting: Esc cancel (watchdog marker or idle timeout)
     waiting --> error: Stop with error
@@ -579,10 +583,10 @@ stateDiagram-v2
     active --> active: SessionStart compact (mid-turn — state preserved, no flag)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
     active --> waiting: Stop, non-error
-    active --> waiting: Codex / Hermes input request
-    active --> completed: Codex or Hermes turn completed
-    completed --> active: Codex or Hermes new turn
-    active --> abandoned: Codex or Hermes turn interrupted
+    active --> waiting: Explicit user input request
+    active --> completed: Turn-based provider finishes
+    completed --> active: Turn-based provider starts a new turn
+    active --> abandoned: Turn-based provider is interrupted
     active --> waiting: Permission Notification (agent → waiting)
     active --> waiting: Esc cancel (watchdog marker or idle timeout)
     active --> error: Stop, stop_reason=error

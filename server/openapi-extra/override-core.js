@@ -398,7 +398,7 @@ const paths = {
     post: {
       tags: ["Hooks"],
       operationId: "ingestLifecycleHook",
-      summary: "Apply a Hermes, CodeBuddy or DSH lifecycle event",
+      summary: "Apply a lightweight provider lifecycle event",
       description:
         "Applies lifecycle metadata transactionally. A duplicate, stale or inapplicable event returns applied=false. Send X-CCAM-Hook-Token when DASHBOARD_HOOK_TOKEN is configured.",
       requestBody: {
@@ -409,7 +409,10 @@ const paths = {
               type: "object",
               required: ["provider", "action", "session_id", "timestamp_ms"],
               properties: {
-                provider: { type: "string", enum: ["hermes", "codebuddy", "workbuddy", "dsh"] },
+                provider: {
+                  type: "string",
+                  enum: ["hermes", "codebuddy", "workbuddy", "antigravity", "dsh"],
+                },
                 action: {
                   type: "string",
                   enum: [
@@ -433,6 +436,12 @@ const paths = {
                   maxLength: 240,
                   nullable: true,
                   description: "Required for wait and resume.",
+                },
+                user_input: {
+                  type: "string",
+                  maxLength: 250000,
+                  nullable: true,
+                  description: "Optional original user prompt from a CodeBuddy start hook.",
                 },
                 cwd: { type: "string", maxLength: 2048, nullable: true },
                 tool: { type: "string", maxLength: 160, nullable: true },

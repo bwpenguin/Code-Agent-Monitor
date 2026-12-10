@@ -6,22 +6,18 @@
 const os = require("node:os");
 const path = require("node:path");
 const Database = require("../compat-sqlite");
-const { db, stmts } = require("../db");
-const { publishLifecycle } = require("./lifecycle-ingest");
+const { db } = require("../db");
+const {
+  nativeLifecycleSessionId,
+  publishLifecycle,
+  updateLifecycleNativeTitle,
+} = require("./lifecycle-ingest");
 
 const REFRESH_MS = 5_000;
-const DASHBOARD_PREFIX = "workbuddy:";
 const INTERNATIONAL_PREFIX = "international:";
 const monitored = db.prepare(
   "SELECT id, name FROM sessions WHERE provider = 'workbuddy' AND source = 'local'"
 );
-const setTitle = db.prepare(
-  "UPDATE sessions SET name = ? WHERE id = ? AND name IS ? " +
-    "AND provider = 'workbuddy' AND source = 'local' " +
-    "AND json_extract(CASE WHEN json_valid(metadata) THEN metadata ELSE '{}' END, " +
-    "'$.workbuddy_title_source') IS NOT 'manual'"
-);
-
 function readTitles(file, sessions) {
   if (!sessions.length) return [];
   let nativeDb;
@@ -50,11 +46,8 @@ function readTitles(file, sessions) {
 const applyTitles = db.transaction((updates) => {
   const changed = [];
   for (const { id, name, title } of updates) {
-    if (!setTitle.run(title, id, name).changes) continue;
-    const session = stmts.getSession.get(id);
-    changed.push(
-      stmts.isMonitorSessionHidden.get(id) ? { ...session, monitor_hidden: true } : session
-    );
+    const session = updateLifecycleNativeTitle(id, name, title);
+    if (session) changed.push(session);
   }
   return changed;
 });
@@ -63,8 +56,8 @@ function refreshWorkBuddyTitles({ home = os.homedir() } = {}) {
   const domestic = [];
   const international = [];
   for (const session of monitored.all()) {
-    if (!session.id.startsWith(DASHBOARD_PREFIX)) continue;
-    const rawId = Buffer.from(session.id.slice(DASHBOARD_PREFIX.length), "base64url").toString();
+    const rawId = nativeLifecycleSessionId("workbuddy", session.id);
+    if (!rawId) continue;
     if (rawId.startsWith(INTERNATIONAL_PREFIX)) {
       international.push({ ...session, nativeId: rawId.slice(INTERNATIONAL_PREFIX.length) });
     } else {

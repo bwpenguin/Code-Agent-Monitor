@@ -28,6 +28,9 @@ const { codeBuddyEvent } = require("../../scripts/codebuddy-hook-handler");
 const { mergeCodeBuddyHooks } = require("../../scripts/install-codebuddy-hooks");
 const { workBuddyEvent } = require("../../scripts/workbuddy-hook-handler");
 const { mergeWorkBuddyHooks } = require("../../scripts/install-workbuddy-hooks");
+const { antigravityEvent, hookReply } = require("../../scripts/antigravity-hook-handler");
+const { mergeAntigravityHooks } = require("../../scripts/install-antigravity-hooks");
+const { refreshAntigravityMetadata } = require("../lib/antigravity-sync");
 
 let server;
 let origin;
@@ -697,4 +700,201 @@ test("syncs Hermes titles from SQLite or legacy metadata without reopening or ov
   appendFileSync(file, line("legacy-title", "meta", { title: "Changed native title" }));
   assert.equal(await poll(), 0);
   assert.equal(session("hermes", "legacy-title").name, "My local name");
+});
+
+test("Antigravity follows desktop turns, native questions and the original title", async () => {
+  const sid = "dc992af4-589f-4f2d-8311-bdb800888001";
+  const transcriptPath =
+    "C:/Users/example/.gemini/antigravity/brain/" +
+    sid +
+    "/.system_generated/logs/transcript.jsonl";
+  const data = (hookEventName, fields = {}) => ({
+    hookEventName,
+    conversationId: sid,
+    transcriptPath,
+    lastUserInput: "private input",
+    ...fields,
+  });
+  const report = (name, fields) => antigravityEvent(data(name, fields), tick());
+  const get = () => session("antigravity", sid);
+  const request = { toolCall: { name: "ask_question", id: "tool-7", args: "private questions" } };
+
+  assert.equal(
+    report("PreInvocation", {
+      transcriptPath: transcriptPath.replace("/antigravity/", "/antigravity-cli/"),
+    }),
+    null
+  );
+  assert.deepEqual(hookReply("PreToolUse"), { decision: "allow" });
+  assert.deepEqual(hookReply("Stop"), { decision: "stop" });
+  assert.equal(await ingest(report("SessionStart")), true);
+  assert.equal(await ingest(report("PreInvocation")), true);
+  assert.equal(get().status, "active");
+  assert.equal(report("PreToolUse", { toolCall: { name: "run_command", id: "other" } }), null);
+
+  const waiting = report("PreToolUse", request);
+  assert.doesNotMatch(JSON.stringify(waiting), /private|transcript/);
+  assert.equal(await ingest(waiting), true);
+  assert.equal(get().awaiting_reason, "notification");
+  assert.equal(await ingest(report("Stop", { fullyIdle: true })), false);
+  assert.equal(await ingest(report("PostToolUse", request)), true);
+  assert.equal(get().awaiting_reason, null);
+
+  assert.equal(report("Stop", { fullyIdle: false }), null);
+  const file = path.join(root, "antigravity-summaries.db");
+  const native = new DatabaseSync(file);
+  try {
+    native.exec(
+      "CREATE TABLE conversation_summaries(conversation_id TEXT PRIMARY KEY, title TEXT, " +
+        "status TEXT, not_fully_idle INTEGER, killed INTEGER, last_modified_time TEXT, " +
+        "last_user_input_time TEXT, parent_conversation_id TEXT, nesting_depth INTEGER)"
+    );
+    const write = native.prepare(
+      "INSERT OR REPLACE INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0)"
+    );
+    const date = (ms) => new Date(ms).toISOString();
+    const inputAt = date(now - 1000);
+    write.run(
+      sid,
+      "Antigravity 原始标题",
+      "CASCADE_RUN_STATUS_IDLE",
+      0,
+      0,
+      date(now - 500),
+      inputAt
+    );
+    assert.equal(refreshAntigravityMetadata({ file }), 1);
+    assert.equal(get().name, "Antigravity 原始标题");
+    assert.equal(get().status, "active");
+
+    write.run(sid, "Antigravity 原始标题", "CASCADE_RUN_STATUS_IDLE", 1, 0, date(tick()), inputAt);
+    assert.equal(refreshAntigravityMetadata({ file }), 0);
+    write.run(sid, "Antigravity 原始标题", "CASCADE_RUN_STATUS_IDLE", 0, 0, date(tick()), inputAt);
+    assert.equal(refreshAntigravityMetadata({ file }), 1);
+    assert.equal(get().status, "completed");
+    assert.equal(refreshAntigravityMetadata({ file }), 0);
+
+    assert.equal(await ingest(report("PreInvocation")), true);
+    assert.equal(get().status, "active");
+    assert.equal(refreshAntigravityMetadata({ file }), 0);
+    assert.equal(
+      await ingest(report("Stop", { fullyIdle: true, terminationReason: "NO_TOOL_CALL" })),
+      true
+    );
+    assert.equal(get().status, "completed");
+
+    assert.equal(await ingest(report("PreInvocation")), true);
+    assert.equal(
+      await ingest(report("Stop", { fullyIdle: true, terminationReason: "USER_CANCELED" })),
+      true
+    );
+    assert.equal(get().status, "abandoned");
+    assert.equal(await ingest(report("PreInvocation")), true);
+    assert.equal(
+      await ingest(report("Stop", { fullyIdle: true, terminationReason: "ERROR" })),
+      true
+    );
+    assert.equal(get().status, "error");
+  } finally {
+    native.close();
+  }
+});
+
+test("the Antigravity installer preserves existing groups and uses each event's hook schema", () => {
+  const original = { custom: { enabled: false, Stop: [{ command: "existing command" }] } };
+  const config = mergeAntigravityHooks(structuredClone(original), "monitor");
+  const group = config["code-agent-monitor-antigravity"];
+  assert.deepEqual(group.PreInvocation, [
+    { type: "command", command: "monitor PreInvocation", timeout: 3 },
+  ]);
+  assert.equal(group.PreToolUse[0].matcher, "^ask_question$");
+  assert.equal(group.PreToolUse[0].hooks[0].command, "monitor PreToolUse");
+  assert.deepEqual(mergeAntigravityHooks(structuredClone(config), "monitor"), config);
+  assert.deepEqual(mergeAntigravityHooks(config, "monitor", true), original);
+});
+
+test("Antigravity discovers desktop sessions without hooks and only reopens on actual activity", async () => {
+  const file = path.join(root, "antigravity-native-discovery.db");
+  const native = new DatabaseSync(file);
+  const sid = "6c6d26e0-aa17-417f-b3e1-e72c6d763256";
+  const child = "6c6d26e0-aa17-417f-b3e1-e72c6d763257";
+  const get = () => session("antigravity", sid);
+  const date = (ms) => new Date(ms).toISOString();
+  const update = () => refreshAntigravityMetadata({ file });
+  try {
+    native.exec(
+      "CREATE TABLE conversation_summaries(conversation_id TEXT PRIMARY KEY, title TEXT, " +
+        "status TEXT, not_fully_idle INTEGER, killed INTEGER, last_modified_time TEXT, " +
+        "last_user_input_time TEXT, parent_conversation_id TEXT, nesting_depth INTEGER)"
+    );
+    const write = native.prepare(
+      "INSERT OR REPLACE INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    );
+    let inputAt = date(tick());
+    write.run(
+      sid,
+      "Original desktop title",
+      "CASCADE_RUN_STATUS_IDLE",
+      0,
+      0,
+      date(tick()),
+      inputAt,
+      null,
+      0
+    );
+    write.run(
+      child,
+      "Child task",
+      "CASCADE_RUN_STATUS_RUNNING",
+      1,
+      0,
+      date(tick()),
+      inputAt,
+      sid,
+      1
+    );
+    assert.equal(get(), undefined);
+    assert.equal(update(), 2);
+    const before = get();
+    assert.equal(before.name, "Original desktop title");
+    assert.equal(before.status, "completed");
+    assert.equal(session("antigravity", child), undefined);
+    assert.equal(update(), 0);
+
+    const hide = await fetch(origin + "/api/sessions/" + before.id + "/hide", { method: "POST" });
+    assert.equal(hide.status, 200);
+    write.run(
+      sid,
+      "Renamed desktop title",
+      "CASCADE_RUN_STATUS_IDLE",
+      0,
+      0,
+      date(tick()),
+      inputAt,
+      null,
+      0
+    );
+    assert.equal(update(), 1);
+    assert.equal(get().updated_at, before.updated_at);
+    assert.ok(stmts.isMonitorSessionHidden.get(before.id));
+
+    inputAt = date(Date.now() + 500);
+    write.run(
+      sid,
+      "Renamed desktop title",
+      "CASCADE_RUN_STATUS_RUNNING",
+      1,
+      0,
+      inputAt,
+      inputAt,
+      null,
+      0
+    );
+    assert.equal(update(), 1);
+    assert.equal(get().status, "active");
+    assert.equal(stmts.isMonitorSessionHidden.get(before.id), undefined);
+    assert.equal(update(), 0);
+  } finally {
+    native.close();
+  }
 });

@@ -400,8 +400,7 @@ export function SessionDetail() {
   // URL-backed so a link can point at a session's conversation or timeline
   // directly, not just at the session.
   const [requestedTab, setActiveTab] = useUrlTab(DETAIL_TABS, "agents");
-  const lifecycleOnly = isLifecycleProvider(session?.provider);
-  const activeTab = lifecycleOnly && requestedTab === "conversation" ? "timeline" : requestedTab;
+  const activeTab = requestedTab;
   // Keep tabs mounted once visited so switching between them doesn't unmount/
   // remount their subtrees (which causes a perceptible flash on click).
   const [visitedTabs, setVisitedTabs] = useState<Set<DetailTab>>(() => new Set(["agents"]));
@@ -548,7 +547,7 @@ export function SessionDetail() {
 
   // Load transcripts list (for Agent → Conversation navigation ID mapping)
   useEffect(() => {
-    if (!id || lifecycleOnly) return;
+    if (!id) return;
     let cancelled = false;
     api.sessions
       .transcripts(id)
@@ -559,7 +558,7 @@ export function SessionDetail() {
     return () => {
       cancelled = true;
     };
-  }, [id, scope, lifecycleOnly]);
+  }, [id, scope]);
 
   // Navigate to Conversation tab and select the matching transcript when clicking an agent
   const navigateToAgentConversation = useCallback(
@@ -1073,22 +1072,20 @@ export function SessionDetail() {
           <Bot className="w-4 h-4" />
           {t("detail.agents")} ({agents.length})
         </button>
-        {!lifecycleOnly && (
-          <button
-            onClick={() => {
-              setActiveTab("conversation");
-              setTranscriptNotFound(false);
-            }}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === "conversation"
-                ? "border-violet-500 text-violet-400"
-                : "border-transparent text-gray-500 hover:text-gray-300"
-            }`}
-          >
-            <MessageSquare className="w-4 h-4" />
-            {t("detail.conversation")}
-          </button>
-        )}
+        <button
+          onClick={() => {
+            setActiveTab("conversation");
+            setTranscriptNotFound(false);
+          }}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === "conversation"
+              ? "border-violet-500 text-violet-400"
+              : "border-transparent text-gray-500 hover:text-gray-300"
+          }`}
+        >
+          <MessageSquare className="w-4 h-4" />
+          {t("detail.conversation")}
+        </button>
         <button
           onClick={() => {
             setActiveTab("timeline");
@@ -1248,11 +1245,7 @@ export function SessionDetail() {
                               // Expand/collapse of the subagent list is handled
                               // solely by the chevron button, so clicking a
                               // parent (incl. the main agent) no longer toggles.
-                              onClick={
-                                lifecycleOnly
-                                  ? () => setActiveTab("timeline")
-                                  : () => navigateToAgentConversation(agent)
-                              }
+                              onClick={() => navigateToAgentConversation(agent)}
                             />
                           </div>
                         </div>
@@ -1387,7 +1380,7 @@ export function SessionDetail() {
         </div>
       )}
 
-      {!lifecycleOnly && visitedTabs.has("conversation") && (
+      {visitedTabs.has("conversation") && (
         <div hidden={activeTab !== "conversation"}>
           <ConversationView sessionId={session.id} initialTranscriptId={pendingTranscriptId} />
         </div>

@@ -2,7 +2,7 @@
 
 ### Claude Code、Cursor 与 Codex Agent 活动实时监控平台 🚀
 
-本地优先的 Agent 监控面板，支持 Claude Code、Cursor 和 Codex 的会话、工具、对话与费用监控，以及 Hermes、WorkBuddy、CodeBuddy IDE / VS Code 和 DeepSeek DSH 的实时会话状态。参见[监控分支](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor)和[提供方接入指南](./docs/LIFECYCLE_PROVIDERS.md)。本 fork 基于 [Son Nguyen 的原项目](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)，安装包和插件市场由上游发布。
+本地优先的 Agent 监控面板，支持 Claude Code、Cursor 和 Codex 的会话、工具、对话与费用监控，以及 Hermes、WorkBuddy、Antigravity、CodeBuddy IDE / VS Code 和 DeepSeek DSH 的实时会话状态。参见[监控分支](https://github.com/bwpenguin/Code-Agent-Monitor/tree/hermes/monitor)和[提供方接入指南](./docs/LIFECYCLE_PROVIDERS.md)。本 fork 基于 [Son Nguyen 的原项目](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)，安装包和插件市场由上游发布。
 
 ![Claude Code](https://img.shields.io/badge/Claude_Code-orange?style=flat-square&logo=claude&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-Agent_Monitoring-111827?style=flat-square&logo=cursor&logoColor=white)
@@ -363,6 +363,10 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 
 WorkBuddy 桌面版有独立的 Agent 列。 看板会从本机 WorkBuddy 数据库同步会话标题。在看板主机执行 `node scripts/install-workbuddy-hooks.js` 追加监控 Hook，然后在 WorkBuddy 中开始新一轮。
 
+Antigravity 桌面版有独立的 Agent 列，并从本地会话数据库同步原始标题。看板会自动发现本机会话。运行 `node scripts/install-antigravity-hooks.js` 安装可选 Hook，即可监控选择请求。
+
+Hermes、WorkBuddy、Antigravity、DSH 和 CodeBuddy 的卡片预览最近两条不同的用户输入。在会话详情中打开 **对话** 可查看每轮输入。CodeBuddy 显示接入后捕获的输入。
+
 > **Provider 范围和主目录：** Settings 在 Claude 兼容（Claude Code + Cursor）/ Codex / Both 之间保持全局一致。Claude Code 和 Codex 主目录无需重启 Dashboard 即可编辑；Cursor 自动从 `~/.cursor` 或 `DASHBOARD_CURSOR_HOME` 发现。
 >
 > **本地安全边界：** Run Agent 接受任意已存在的绝对工作目录，并在使用前进行规范化，因此仍支持从主目录和最近项目启动。托管 Webhook Provider 必须使用 HTTPS；generic 和 n8n 目标可为本地/自托管接收端使用 HTTP，且投递从不跟随重定向。
@@ -552,10 +556,10 @@ stateDiagram-v2
     waiting --> working: PreToolUse / UserPromptSubmit / Codex task_started / user_message
     working --> working: PostToolUse(工具完成)
     working --> waiting: Stop，非错误
-    working --> waiting: Codex / Hermes input request
-    working --> completed: Codex or Hermes turn completed
-    completed --> working: Codex or Hermes new turn
-    working --> completed: Codex or Hermes turn interrupted
+    working --> waiting: Explicit user input request
+    working --> completed: Turn-based provider finishes
+    completed --> working: Turn-based provider starts a new turn
+    working --> completed: Turn-based provider is interrupted
     working --> waiting: Notification（输入提示）
     working --> waiting: Esc 取消（看门狗：标记或空闲超时）
     waiting --> error: Stop 有错误
@@ -583,10 +587,10 @@ stateDiagram-v2
     active --> active: SessionStart compact(回合中 — 保留状态,无标志)
     waiting --> active: UserPromptSubmit / PreToolUse / PostToolUse / Codex task_started / user_message
     active --> waiting: Stop，非错误
-    active --> waiting: Codex / Hermes input request
-    active --> completed: Codex or Hermes turn completed
-    completed --> active: Codex or Hermes new turn
-    active --> abandoned: Codex or Hermes turn interrupted
+    active --> waiting: Explicit user input request
+    active --> completed: Turn-based provider finishes
+    completed --> active: Turn-based provider starts a new turn
+    active --> abandoned: Turn-based provider is interrupted
     active --> waiting: 权限 Notification（Agent → waiting）
     active --> waiting: Esc 取消（看门狗：标记或空闲超时）
     active --> error: Stop, stop_reason=error

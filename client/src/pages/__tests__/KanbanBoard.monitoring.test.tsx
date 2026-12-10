@@ -32,6 +32,13 @@ const sessions: Session[] = [
   { ...base, id: "w1", name: "WorkBuddy finished", provider: "workbuddy", status: "completed" },
   {
     ...base,
+    id: "ag1",
+    name: "Antigravity desktop session",
+    provider: "antigravity",
+    status: "completed",
+  },
+  {
+    ...base,
     id: "d1",
     name: "DSH waiting",
     provider: "dsh",
@@ -64,6 +71,11 @@ it("places all sessions of an agent together and returns a hidden session after 
   const hermes = await screen.findByRole("region", { name: "Hermes" });
   expect(within(hermes).getByText("Hermes running")).toBeInTheDocument();
   expect(within(hermes).getByText("Hermes completed")).toBeInTheDocument();
+  expect(
+    within(screen.getByRole("region", { name: "Antigravity" })).getByText(
+      "Antigravity desktop session"
+    )
+  ).toBeInTheDocument();
   expect(
     within(screen.getByRole("region", { name: "WorkBuddy" })).getByText("WorkBuddy finished")
   ).toBeInTheDocument();

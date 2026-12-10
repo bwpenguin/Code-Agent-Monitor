@@ -56,6 +56,14 @@ function normalizeLifecycleEvent(raw) {
     cwd: text("cwd", 2048),
     tool: text("tool", 160),
     title: raw.provider === "workbuddy" ? text("title", 240) : null,
+    userInput:
+      raw.provider === "codebuddy" &&
+      raw.action === "start" &&
+      typeof raw.user_input === "string" &&
+      raw.user_input.length <= 250_000 &&
+      raw.user_input.trim()
+        ? raw.user_input
+        : null,
   };
 }
 
@@ -77,6 +85,9 @@ const putSession = db.prepare(
     "updated_at=excluded.updated_at, ended_at=excluded.ended_at, " +
     "awaiting_reason=excluded.awaiting_reason, awaiting_input_since=excluded.awaiting_input_since"
 );
+const putUserInput = db.prepare(
+  "INSERT INTO lifecycle_user_inputs(event_id, session_id, content) VALUES (?, ?, ?)"
+);
 const putAgent = db.prepare(
   "INSERT INTO agents (id, session_id, name, type, status, current_tool, started_at, updated_at, " +
     "ended_at, awaiting_input_since, awaiting_reason) VALUES (?, ?, ?, 'main', ?, ?, ?, ?, ?, ?, ?) " +
@@ -90,7 +101,26 @@ function storageId(event) {
 }
 
 function completesAfterTurn(provider) {
-  return provider === "hermes" || provider === "workbuddy";
+  return provider === "hermes" || provider === "workbuddy" || provider === "antigravity";
+}
+
+function nativeLifecycleSessionId(provider, id) {
+  const prefix = provider + ":";
+  if (!id.startsWith(prefix)) return null;
+  const sessionId = Buffer.from(id.slice(prefix.length), "base64url").toString();
+  return storageId({ provider, sessionId }) === id ? sessionId : null;
+}
+
+const setNativeTitle = db.prepare(
+  "UPDATE sessions SET name = ? WHERE id = ? AND name IS ? AND source = 'local' " +
+    "AND json_extract(CASE WHEN json_valid(metadata) THEN metadata ELSE '{}' END, " +
+    "'$.' || provider || '_title_source') IS NOT 'manual'"
+);
+
+function updateLifecycleNativeTitle(id, name, title) {
+  if (!title || title === name || !setNativeTitle.run(title, id, name).changes) return null;
+  const session = stmts.getSession.get(id);
+  return stmts.isMonitorSessionHidden.get(id) ? { ...session, monitor_hidden: true } : session;
 }
 
 function reduce(event, state, sessionId) {
@@ -148,7 +178,7 @@ function reduce(event, state, sessionId) {
       const blocked =
         provider === "workbuddy"
           ? pending.some((id) => id.startsWith("async:"))
-          : provider === "codebuddy" && pending.length > 0;
+          : (provider === "codebuddy" || provider === "antigravity") && pending.length > 0;
       if (!activeTurn || blocked) return null;
       return { turn: currentTurn, phase: "finished", pending: [] };
     }
@@ -308,6 +338,7 @@ function writeLifecycleEvent(event) {
     data,
     timestamp
   );
+  if (event.userInput) putUserInput.run(inserted.lastInsertRowid, sessionId, event.userInput);
   return {
     session: stmts.getSession.get(sessionId),
     agent: stmts.getAgent.get(agentId),
@@ -345,8 +376,10 @@ function ingestLifecycle(event) {
 module.exports = {
   ingestLifecycle,
   normalizeLifecycleEvent,
+  nativeLifecycleSessionId,
   publishLifecycle,
   reconcileHermesTurnStatuses,
   storageId,
+  updateLifecycleNativeTitle,
   writeLifecycleEvent,
 };

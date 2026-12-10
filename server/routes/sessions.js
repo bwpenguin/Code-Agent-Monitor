@@ -22,7 +22,11 @@ const {
   parseExactProvider,
   providerColumnClause,
 } = require("../lib/provider-filter");
-const { isLifecycleProvider } = require("../lib/lifecycle-providers");
+const { isLifecycleProvider, LIFECYCLE_PROVIDERS } = require("../lib/lifecycle-providers");
+const {
+  attachLifecyclePreviews,
+  readLifecycleTranscript,
+} = require("../lib/lifecycle-transcripts");
 const { getCodexProcessSessions, hideCodexProcessCards } = require("../lib/codex-process-overlay");
 const { extractSessionTaskProgress } = require("../lib/task-progress");
 const {
@@ -481,15 +485,15 @@ router.get("/", (req, res, next) => {
     rows = [...transient.map((session) => ({ ...session, has_token_usage: false })), ...rows];
   }
 
-  if (includeTaskProgress) {
-    attachTaskSummaries(rows, res)
-      .then((sessions) => {
-        if (!res.destroyed) res.json({ sessions, limit, offset, total });
-      })
-      .catch(next);
-    return;
-  }
-  res.json({ sessions: rows, limit, offset, total });
+  const sessionsPromise = includeTaskProgress
+    ? attachTaskSummaries(rows, res)
+    : Promise.resolve(rows);
+  sessionsPromise
+    .then(attachLifecyclePreviews)
+    .then((sessions) => {
+      if (!res.destroyed) res.json({ sessions, limit, offset, total });
+    })
+    .catch(next);
 });
 
 router.get("/facets", (req, res) => {
@@ -511,7 +515,7 @@ router.get("/facets", (req, res) => {
   res.json({ cwds: rows.map((r) => r.cwd), sources, providers });
 });
 
-router.get("/:id", (req, res) => {
+router.get("/:id", (req, res, next) => {
   const session = db
     .prepare(
       `SELECT s.*, ${SESSION_PROMPT_PREVIEW_SQL} AS prompt_preview
@@ -546,7 +550,9 @@ router.get("/:id", (req, res) => {
     }
     return { ...w, phases, progress };
   });
-  res.json({ session, agents, events, workflows });
+  attachLifecyclePreviews([session])
+    .then(() => res.json({ session, agents, events, workflows }))
+    .catch(next);
 });
 
 /**
@@ -652,7 +658,10 @@ router.patch("/:id", (req, res) => {
   }
 
   let nextMetadata = metadata ? metadata : null;
-  const tracksNativeTitle = existing.provider === "cursor" || existing.provider === "workbuddy";
+  const tracksNativeTitle =
+    existing.provider === "cursor" ||
+    existing.provider === "workbuddy" ||
+    existing.provider === "antigravity";
   if (tracksNativeTitle && typeof name === "string" && name.trim()) {
     let currentMetadata = {};
     try {
@@ -771,7 +780,22 @@ router.get("/:id/transcripts", async (req, res) => {
     return res.status(404).json({ error: { code: "NOT_FOUND", message: "Session not found" } });
   }
 
-  if (isLifecycleProvider(session.provider)) return res.json({ transcripts: [] });
+  if (isLifecycleProvider(session.provider)) {
+    await attachLifecyclePreviews([session]);
+    return res.json({
+      transcripts: session.prompt_preview
+        ? [
+            {
+              id: "main",
+              name: LIFECYCLE_PROVIDERS[session.provider],
+              type: "main",
+              has_transcript: true,
+              db_agent_id: stmts.getAgent.get(session.id + ":main")?.id || null,
+            },
+          ]
+        : [],
+    });
+  }
 
   // Codex uses a single append-only rollout. Cursor uses a main JSONL plus an
   // optional sibling subagents directory. Surface both through the same
@@ -1713,7 +1737,15 @@ router.get("/:id/transcript", async (req, res) => {
   }
 
   if (isLifecycleProvider(session.provider)) {
-    return res.json({ messages: [], total: 0, has_more: false, last_line: 0, first_line: 0 });
+    return res.json(
+      await readLifecycleTranscript(session, {
+        limit,
+        afterLine,
+        beforeLine,
+        offset,
+        main: !isSubagentFile && !runId,
+      })
+    );
   }
   // Determine the JSONL file path to read. Prefer the live file under
   // ~/.claude/projects, then fall back to the dashboard's durable snapshot —
