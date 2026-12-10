@@ -14,6 +14,7 @@ const {
   normalizeLifecycleEvent,
   publishLifecycle,
   reconcileHermesTurnStatuses,
+  restoreHermesTurnFinish,
   storageId,
   writeLifecycleEvent,
 } = require("./lifecycle-ingest");
@@ -31,8 +32,13 @@ const setCursor = db.prepare(
     "ON CONFLICT(path) DO UPDATE SET identity=excluded.identity, offset=excluded.offset, boundary=excluded.boundary"
 );
 const activeHermes = db.prepare(
-  "SELECT s.id FROM sessions s JOIN lifecycle_state ls ON ls.session_id=s.id " +
+  "SELECT s.id, ls.phase, ls.observed_ms FROM sessions s JOIN lifecycle_state ls ON ls.session_id=s.id " +
     "WHERE s.provider='hermes' AND s.source='local' AND s.status='active'"
+);
+const lastTurnBoundary = db.prepare(
+  "SELECT event_type, created_at FROM events WHERE session_id = ? " +
+    "AND event_type IN ('UserPromptSubmit', 'Stop', 'Notification', 'Interrupted', 'APIError') " +
+    "ORDER BY created_at DESC, id DESC LIMIT 1"
 );
 const knownHermes = db.prepare(
   "SELECT id FROM sessions WHERE provider='hermes' AND source='local'"
@@ -88,6 +94,35 @@ function normalizeHermes(raw) {
   });
 }
 
+function prepareNativeMessageLookup(native) {
+  const columns = new Set(
+    native
+      .prepare("PRAGMA table_info(messages)")
+      .all()
+      .map((column) => column.name)
+  );
+  if (
+    !["id", "session_id", "role", "timestamp", "finish_reason", "content", "tool_calls"].every(
+      (column) => columns.has(column)
+    )
+  )
+    return null;
+
+  const filters = ["session_id = ?", "role IN ('user', 'assistant', 'tool')"];
+  if (columns.has("active")) filters.push("active IS NOT 0");
+  if (columns.has("_compressed_summary")) filters.push("_compressed_summary IS NOT 1");
+  if (columns.has("display_kind")) {
+    filters.push("(role <> 'assistant' OR display_kind IS NOT 'hidden')");
+  }
+  return native.prepare(
+    "SELECT role, timestamp, finish_reason, length(trim(content)) > 0 AS has_text, " +
+      "coalesce(trim(tool_calls), '') NOT IN ('', '[]', 'null') AS has_tools " +
+      "FROM messages WHERE " +
+      filters.join(" AND ") +
+      " ORDER BY id DESC LIMIT 1"
+  );
+}
+
 function openNativeLookups(hermesHome) {
   const folders = [hermesHome];
   try {
@@ -116,7 +151,13 @@ function openNativeLookups(hermesHome) {
           "SELECT source, parent_session_id AS parent FROM sessions WHERE id = ?"
         );
       }
-      queries.push({ native, statement });
+      let lastMessage;
+      try {
+        lastMessage = prepareNativeMessageLookup(native);
+      } catch {
+        // Older or temporarily locked databases still provide titles and child IDs.
+      }
+      queries.push({ native, statement, lastMessage });
     } catch {
       native?.close();
     }
@@ -140,9 +181,35 @@ function openNativeLookups(hermesHome) {
     }
     return observations.get(id);
   }
+  const completedReplies = new Map();
+  function completedReplyAt(id) {
+    if (completedReplies.has(id)) return completedReplies.get(id);
+    let latest;
+    for (const { lastMessage } of queries) {
+      try {
+        const row = lastMessage?.get(id);
+        if (Number.isFinite(row?.timestamp) && (!latest || row.timestamp > latest.timestamp)) {
+          latest = row;
+        }
+      } catch {
+        return null;
+      }
+    }
+    const timestamp =
+      latest?.role === "assistant" &&
+      latest.finish_reason === "stop" &&
+      latest.has_text &&
+      !latest.has_tools
+        ? Math.round(latest.timestamp * 1000)
+        : null;
+    completedReplies.set(id, timestamp);
+    return timestamp;
+  }
+
   return {
     isChild: (id) => lookup(id).child,
     title: (id) => lookup(id).title,
+    completedReplyAt,
     close() {
       for (const { native } of queries) native.close();
     },
@@ -194,6 +261,30 @@ function retireKnownChildren(lookup, timestamp) {
   return retired;
 }
 
+// The legacy bridge sends post-turn maintenance tool hooks under the foreground
+// session ID. Only suppress them when both the turn boundary and the latest
+// native message confirm a finished answer. A new prompt or approval wins.
+function confirmedHermesFinish(native, sid, id, observedMs) {
+  const replyAt = native.completedReplyAt(sid);
+  if (replyAt === null || replyAt > observedMs) return null;
+  const boundary = lastTurnBoundary.get(id);
+  if (boundary?.event_type !== "Stop") return null;
+  const finishedAt = Date.parse(boundary.created_at);
+  return Number.isFinite(finishedAt) && finishedAt <= observedMs ? finishedAt : null;
+}
+
+function restoreFinishedHermesTurns(native) {
+  const restored = [];
+  for (const { id, phase, observed_ms } of activeHermes.all()) {
+    if (phase !== "working") continue;
+    const timestamp = confirmedHermesFinish(native, nativeId(id), id, observed_ms);
+    if (timestamp === null) continue;
+    const result = restoreHermesTurnFinish(id, timestamp);
+    if (result) restored.push(result);
+  }
+  return restored;
+}
+
 const commit = db.transaction((file, cursor, records, native, startTime, refreshTitles) => {
   for (const raw of records) {
     const sid = sessionKey(raw?.session_id);
@@ -213,7 +304,12 @@ const commit = db.transaction((file, cursor, records, native, startTime, refresh
       childReceipts.run(sid);
       continue;
     }
-    const changed = event ? writeLifecycleEvent(event) : null;
+    const postTurnTool =
+      event?.action === "step" &&
+      raw.event === "step" &&
+      !raw.action &&
+      confirmedHermesFinish(native, sid, storageId(event), event.timestamp) !== null;
+    const changed = event && !postTurnTool ? writeLifecycleEvent(event) : null;
     const renamed = syncHermesTitle(sid, native.title(sid) || usableTitle(raw.title));
     if (changed) {
       if (renamed) changed.session = renamed.session;
@@ -231,7 +327,10 @@ const commit = db.transaction((file, cursor, records, native, startTime, refresh
     }
   }
   if (cursor) setCursor.run(file, cursor.identity, cursor.offset, cursor.boundary);
-  return results.concat(retireKnownChildren(native, Date.now()));
+  return results.concat(
+    retireKnownChildren(native, Date.now()),
+    restoreFinishedHermesTurns(native)
+  );
 });
 
 async function readBytes(handle, offset, length) {

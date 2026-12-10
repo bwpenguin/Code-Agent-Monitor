@@ -242,19 +242,32 @@ const repairHermesSession = db.prepare(
    WHERE id = ?`
 );
 const repairHermesAgent = db.prepare(
-  `UPDATE agents SET status = ?, ended_at = ?, awaiting_reason = NULL, awaiting_input_since = NULL
-   WHERE id = ? AND session_id = ?`
+  "UPDATE agents SET status = ?1, ended_at = ?2, awaiting_reason = NULL, awaiting_input_since = NULL, " +
+    "current_tool = CASE WHEN ?1 = 'working' THEN current_tool ELSE NULL END WHERE id = ?3 AND session_id = ?4"
 );
 
+function repairHermesStatus(id, phase, timestamp) {
+  const { sessionStatus, agentStatus } = projectLifecycleStatus("hermes", phase);
+  const ended = sessionStatus === "active" ? null : new Date(timestamp).toISOString();
+  const agentId = id + ":main";
+  repairHermesSession.run(sessionStatus, ended, id);
+  repairHermesAgent.run(agentStatus, ended, agentId, id);
+  return { session: stmts.getSession.get(id), agent: stmts.getAgent.get(agentId) };
+}
+
 const reconcileHermesTurnStatuses = db.transaction(() =>
-  legacyHermesStatuses.all().map(({ id, phase, observed_ms }) => {
-    const { sessionStatus, agentStatus } = projectLifecycleStatus("hermes", phase);
-    const ended = sessionStatus === "active" ? null : new Date(observed_ms).toISOString();
-    const agentId = id + ":main";
-    repairHermesSession.run(sessionStatus, ended, id);
-    repairHermesAgent.run(agentStatus, ended, agentId, id);
-    return { session: stmts.getSession.get(id), agent: stmts.getAgent.get(agentId) };
-  })
+  legacyHermesStatuses
+    .all()
+    .map(({ id, phase, observed_ms }) => repairHermesStatus(id, phase, observed_ms))
+);
+
+const finishHermesWorkingState = db.prepare(
+  "UPDATE lifecycle_state SET phase = 'finished', pending = '[]' WHERE session_id = ? AND phase = 'working'"
+);
+
+/** Restore an earlier confirmed finish without replaying it or rewinding the event cursor. */
+const restoreHermesTurnFinish = db.transaction((id, timestamp) =>
+  finishHermesWorkingState.run(id).changes ? repairHermesStatus(id, "finished", timestamp) : null
 );
 
 function writeLifecycleEvent(event) {
@@ -379,6 +392,7 @@ module.exports = {
   nativeLifecycleSessionId,
   publishLifecycle,
   reconcileHermesTurnStatuses,
+  restoreHermesTurnFinish,
   storageId,
   updateLifecycleNativeTitle,
   writeLifecycleEvent,

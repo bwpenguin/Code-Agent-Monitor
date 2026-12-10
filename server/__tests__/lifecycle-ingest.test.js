@@ -176,6 +176,70 @@ test("Hermes tails complete records, filters exact child IDs and resumes after a
   native.close();
 });
 
+test("Hermes ignores background tool hooks after a confirmed answer and repairs a stale Working card", async () => {
+  const home = mkdtempSync(path.join(root, "hermes-post-turn-"));
+  const file = path.join(home, "hermes.jsonl");
+  const native = new DatabaseSync(path.join(home, "state.db"));
+  native.exec(
+    "CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT); " +
+      "CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, timestamp REAL, " +
+      "finish_reason TEXT, content TEXT, tool_calls TEXT, display_kind TEXT)"
+  );
+  const sid = "hermes-post-turn";
+  native.prepare("INSERT INTO sessions VALUES (?, 'local', NULL)").run(sid);
+  const message = native.prepare(
+    "INSERT INTO messages (session_id, role, timestamp, finish_reason, content) VALUES (?, ?, ?, ?, ?)"
+  );
+  const line = (event, fields = {}) =>
+    JSON.stringify({ event, session_id: sid, ts: tick() / 1000, ...fields }) + "\n";
+  const poll = () => pollHermesEvents({ file, hermesHome: home, startTime: 0 });
+  try {
+    writeFileSync(file, line("start") + line("done", { turn_id: "first" }));
+    await poll();
+    const completed = session("hermes", sid);
+    assert.equal(completed.status, "completed");
+
+    // With no native reply yet, the legacy hook still supports an implicit start.
+    appendFileSync(file, line("step", { tool: "skills_list" }));
+    await poll();
+    assert.equal(session("hermes", sid).status, "active");
+    const history = stmts.listEventsBySession.all(completed.id);
+    message.run(sid, "assistant", Date.parse(completed.ended_at) / 1000, "stop", "Final response.");
+    assert.equal(await poll(), 1);
+    assert.equal(session("hermes", sid).status, "completed");
+    assert.equal(session("hermes", sid).ended_at, completed.ended_at);
+    assert.equal(stmts.getAgent.get(completed.id + ":main").status, "completed");
+    assert.equal(stmts.getAgent.get(completed.id + ":main").current_tool, null);
+    assert.deepEqual(stmts.listEventsBySession.all(completed.id), history);
+
+    appendFileSync(file, line("step", { tool: "skill_manage" }));
+    assert.equal(await poll(), 0);
+    assert.deepEqual(stmts.listEventsBySession.all(completed.id), history);
+
+    // A real follow-up can invoke the exact same tool after a new user message.
+    message.run(sid, "user", tick() / 1000, null, "Update a skill.");
+    appendFileSync(file, line("step", { tool: "skill_manage" }));
+    assert.equal(await poll(), 1);
+    assert.equal(session("hermes", sid).status, "active");
+    assert.equal(session("hermes", sid).ended_at, null);
+
+    const replyAt = tick();
+    message.run(sid, "assistant", replyAt / 1000, "stop", "Second response.");
+    appendFileSync(file, line("done", { turn_id: "second" }));
+    await poll();
+    assert.equal(session("hermes", sid).status, "completed");
+    appendFileSync(file, line("start") + line("step", { tool: "skill_view" }));
+    await poll();
+    assert.equal(session("hermes", sid).status, "active", "a newer explicit start wins");
+    appendFileSync(file, line("wait", { call_id: "new-approval" }));
+    await poll();
+    assert.equal(session("hermes", sid).awaiting_reason, "notification");
+    assert.equal(await poll(), 0);
+  } finally {
+    native.close();
+  }
+});
+
 test("Hermes waits only for pending input and reuses a completed card on the next prompt", async () => {
   const sid = "hermes-turn-status";
   const emit = (action, fields = {}) =>
