@@ -186,6 +186,7 @@
  *
  * ----------------------------------------------------------------------------- */
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { HideSessionButton } from "./HideSessionButton";
 import { useNavigate } from "react-router";
@@ -198,6 +199,54 @@ import {
 } from "../lib/types";
 import type { Session } from "../lib/types";
 import { formatDuration, timeAgo, formatModelName } from "../lib/format";
+import { providerDisplayName, type SessionProvider } from "../lib/session-providers";
+import claudeIcon from "../assets/providers/claude.svg";
+import cursorIcon from "../assets/providers/cursor.png";
+import codexIcon from "../assets/providers/codex.png";
+import hermesIcon from "../assets/providers/hermes.png";
+import codebuddyIcon from "../assets/providers/codebuddy.png";
+import workbuddyIcon from "../assets/providers/workbuddy.png";
+import antigravityIcon from "../assets/providers/antigravity.png";
+import dshIcon from "../assets/providers/dsh.svg";
+
+const PROVIDER_ICONS: Record<SessionProvider, string> = {
+  claude: claudeIcon,
+  cursor: cursorIcon,
+  codex: codexIcon,
+  hermes: hermesIcon,
+  codebuddy: codebuddyIcon,
+  workbuddy: workbuddyIcon,
+  antigravity: antigravityIcon,
+  dsh: dshIcon,
+};
+
+function SessionProviderIcon({ provider }: { provider: SessionProvider }) {
+  const [failed, setFailed] = useState(false);
+  const icon = Object.prototype.hasOwnProperty.call(PROVIDER_ICONS, provider)
+    ? PROVIDER_ICONS[provider]
+    : undefined;
+  const name = icon ? providerDisplayName(provider) : undefined;
+
+  return (
+    <span
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent/15 text-accent"
+      role={name ? "img" : undefined}
+      aria-label={name}
+      title={name}
+    >
+      {icon && !failed ? (
+        <img
+          alt=""
+          src={icon}
+          className={"h-5 w-5 object-contain" + (provider === "codex" ? " invert" : "")}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <FolderOpen aria-hidden="true" className="h-3.5 w-3.5" />
+      )}
+    </span>
+  );
+}
 
 /** Props for {@link SessionCard}. */
 interface SessionCardProps {
@@ -278,7 +327,8 @@ export function SessionCard({
   const isWaiting = isSessionAwaitingInput(session);
   const status = effectiveSessionStatus(session);
   const rawTitle = session.name?.trim() || "";
-  const isCodex = session.provider === "codex";
+  const provider = session.provider ?? "claude";
+  const isCodex = provider === "codex";
   const shortId = session.id.slice(0, 8);
   // A fresh Codex rollout has no title until its first prompt or native
   // `/rename`. Do not make the card look like an indistinguishable "Codex"
@@ -316,9 +366,7 @@ export function SessionCard({
     >
       <div className="flex items-start justify-between gap-2 mb-3 min-w-0">
         <div className="flex items-start gap-2.5 min-w-0 overflow-hidden">
-          <div className="w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0 bg-accent/15 text-accent">
-            <FolderOpen className="w-3.5 h-3.5" />
-          </div>
+          <SessionProviderIcon key={provider} provider={provider} />
           <div className="min-w-0 overflow-hidden">
             {/* Up to three lines (long unbroken tokens break anywhere) so long
                 titles stay readable without stretching the card. */}

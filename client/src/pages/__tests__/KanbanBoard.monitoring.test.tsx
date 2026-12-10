@@ -71,6 +71,7 @@ it("places all sessions of an agent together and returns a hidden session after 
   const hermes = await screen.findByRole("region", { name: "Hermes" });
   expect(within(hermes).getByText("Hermes running")).toBeInTheDocument();
   expect(within(hermes).getByText("Hermes completed")).toBeInTheDocument();
+  expect(within(hermes).getAllByRole("img", { name: "Hermes" })).toHaveLength(2);
   expect(
     within(screen.getByRole("region", { name: "Antigravity" })).getByText(
       "Antigravity desktop session"
@@ -93,9 +94,11 @@ it("places all sessions of an agent together and returns a hidden session after 
   expect(
     within(screen.getByRole("region", { name: "Waiting" })).getByText("DSH waiting")
   ).toBeInTheDocument();
-  expect(
-    within(screen.getByRole("region", { name: "Completed" })).getByText("Hermes completed")
-  ).toBeInTheDocument();
+  const completed = within(screen.getByRole("region", { name: "Completed" }));
+  expect(completed.getByText("Hermes completed")).toBeInTheDocument();
+  expect(completed.getByRole("img", { name: "Hermes" })).toBeInTheDocument();
+  expect(completed.getByRole("img", { name: "WorkBuddy" })).toBeInTheDocument();
+  expect(completed.getByRole("img", { name: "Antigravity" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Abandoned" })).toBeInTheDocument();
   expect(screen.queryByText("Hermes running")).not.toBeInTheDocument();
 

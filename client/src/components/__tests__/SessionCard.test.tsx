@@ -226,6 +226,31 @@ describe("SessionCard", () => {
     expect(screen.queryByText("Codex · 019fbe8f")).not.toBeInTheDocument();
   });
 
+  it("shows a named provider mark and uses the folder when the image fails to load", () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <SessionCard session={makeSession()} />
+      </MemoryRouter>
+    );
+
+    const codex = screen.getByRole("img", { name: "Codex" });
+    expect(codex).toHaveAttribute("title", "Codex");
+    const image = codex.querySelector("img")!;
+    expect(image).toBeInTheDocument();
+    fireEvent.error(image);
+    expect(codex.querySelector("img")).toBeNull();
+    expect(codex.querySelector("svg")).toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <SessionCard session={makeSession({ provider: undefined })} />
+      </MemoryRouter>
+    );
+    expect(
+      screen.getByRole("img", { name: "Claude Code" }).querySelector("img")
+    ).toBeInTheDocument();
+  });
+
   it("shows a renamed Codex session's latest prompt below its native title", () => {
     render(
       <MemoryRouter>
