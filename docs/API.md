@@ -2061,6 +2061,6 @@ Both the plural `providers` filter and the exact `provider` Sessions filter acce
 
 ## Monitoring visibility
 
-`POST /api/sessions/{id}/hide` hides a session from the monitoring views until new activity arrives. The returned session and the `session_updated` frame include `monitor_hidden: true`. Pass `monitoring=1` to session, agent, and event lists to omit hidden sessions. This filter also excludes Codex Guardian review threads identified by their structured source. Direct history and detail requests retain access.
+`POST /api/sessions/{id}/hide` hides a session from the monitoring views until new activity arrives. The returned session and the `session_updated` frame include `monitor_hidden: true`. Pass `monitoring=1` to session, agent, and event lists to omit hidden sessions. This filter also excludes Codex Guardian review threads identified by their structured source and Codex background tasks for memory, suggestions, or title generation identified by their canonical initial prompts. Direct history and detail requests retain access.
 
 `POST /api/sessions/hide` accepts exactly one of `{ "provider": "hermes" }` or `{ "status": "waiting" }` plus the usual `sources` and `providers` query filters. The server applies the selection across the entire column irrespective of UI pagination and returns `{ "hidden_ids": [...] }`. When there is a change, it broadcasts `monitoring.updated` with `hidden_count` so monitoring tabs can reload.

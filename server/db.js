@@ -38,6 +38,11 @@ try {
 const path = require("path");
 const fs = require("fs");
 const { getDataDir } = require("./lib/claude-home");
+const {
+  backfillCodexInternalSessions,
+  firstCodexPromptSql,
+  hiddenMonitorSessionIds,
+} = require("./lib/monitor-sessions");
 
 /**
  * Seed `targetPath` from the richest pre-existing database when none exists
@@ -207,6 +212,10 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS codex_guardian_sessions (
+    session_id TEXT NOT NULL PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS codex_internal_sessions (
     session_id TEXT NOT NULL PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE
   );
 
@@ -1900,9 +1909,12 @@ const stmts = {
   markCodexGuardianSession: db.prepare(
     "INSERT OR IGNORE INTO codex_guardian_sessions(session_id) VALUES (?)"
   ),
+  markCodexInternalSession: db.prepare(
+    "INSERT OR IGNORE INTO codex_internal_sessions(session_id) VALUES (?)"
+  ),
+  firstCodexPrompt: db.prepare(firstCodexPromptSql("?")),
   isMonitorSessionHidden: db.prepare(
-    "SELECT 1 FROM hidden_monitor_sessions WHERE session_id = ?1 " +
-      "UNION ALL SELECT 1 FROM codex_guardian_sessions WHERE session_id = ?1 LIMIT 1"
+    hiddenMonitorSessionIds(" WHERE session_id = ?1") + " LIMIT 1"
   ),
   hideMonitoredSession: db.prepare(
     "INSERT INTO hidden_monitor_sessions(session_id) VALUES (?) " +
@@ -2722,6 +2734,8 @@ const stmts = {
     "SELECT * FROM agents WHERE workflow_run_id = ? ORDER BY started_at ASC, id ASC"
   ),
 };
+
+backfillCodexInternalSessions(db, stmts);
 
 // Heavy HTTP counts use a lazy read-only worker. In-memory databases retain
 // their existing synchronous connection; a different worker cannot share them.

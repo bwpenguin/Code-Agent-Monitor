@@ -21,6 +21,7 @@ const {
 } = require("./codex-home");
 const { getDataDir } = require("./claude-home");
 const { updatePlanArgumentIndexes } = require("./codex-plan-call");
+const { isCodexInternalPrompt } = require("./monitor-sessions");
 
 const MAX_EVENT_SUMMARY = 500;
 const { codexTokenDelta, CONTEXT_SHORT_LIMIT } = require("./codex-token-accounting");
@@ -438,6 +439,15 @@ function eventSpeed(record) {
   return tier === "fast" || tier === "priority" ? "fast" : "standard";
 }
 
+function hideCodexInternalInitialPrompt(sessionId, prompt) {
+  if (
+    isCodexInternalPrompt(prompt) &&
+    isCodexInternalPrompt(stmts.firstCodexPrompt.get(sessionId)?.summary)
+  ) {
+    stmts.markCodexInternalSession.run(sessionId);
+  }
+}
+
 function persistEvent(sessionId, agentId, record) {
   let eventType;
   let tool;
@@ -491,6 +501,7 @@ function persistEvent(sessionId, agentId, record) {
     JSON.stringify(data),
     timestamp
   );
+  if (eventType === "codex_user_message") hideCodexInternalInitialPrompt(sessionId, summary);
   return db.prepare("SELECT * FROM events WHERE id = ?").get(info.lastInsertRowid);
 }
 
@@ -1573,7 +1584,9 @@ function persistCodexHookEvents(sessionId, hookType, data) {
       stmts.updateSessionName.run(prompt, sessionId, prompt);
     }
     stmts.updateAgent.run(null, null, prompt, null, null, null, agentId);
-    return [insert("codex_user_message", null, prompt, { event: "user_message" })];
+    const event = insert("codex_user_message", null, prompt, { event: "user_message" });
+    hideCodexInternalInitialPrompt(sessionId, prompt);
+    return [event];
   }
 
   if (hookType === "pretooluse") {

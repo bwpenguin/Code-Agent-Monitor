@@ -19,7 +19,7 @@ process.env.DASHBOARD_HOOK_TOKEN = "lifecycle-test-hook";
 delete process.env.DASHBOARD_TOKEN;
 delete process.env.DASHBOARD_TOKEN_FILE;
 const { createApp } = require("../index");
-const { initWebSocket, closeWebSocket } = require("../websocket");
+const { initWebSocket, closeWebSocket, broadcast } = require("../websocket");
 const { db, stmts } = require("../db");
 const { reconcileHermesTurnStatuses, storageId } = require("../lib/lifecycle-ingest");
 const { pollHermesEvents } = require("../lib/hermes-lifecycle");
@@ -667,6 +667,123 @@ test("hides only structured Codex Guardian reviews from live monitoring and pres
   assert.equal((await get("/api/events?monitoring=1&session_id=" + guardian)).total, 0);
   assert.equal((await get("/api/sessions/" + guardian)).session.id, guardian);
   assert.ok((await get("/api/events?session_id=" + guardian)).total > 0);
+});
+
+test("hides Codex internal tasks from monitoring while retaining ordinary sessions and history", async () => {
+  const { randomUUID } = require("node:crypto");
+  const { ingestCodexHook, ingestCodexTranscript } = require("../lib/codex-ingest");
+  const { backfillCodexInternalSessions } = require("../lib/monitor-sessions");
+  const memory =
+    "Consolidate the supplied rollout summaries into `memory_summary.md` so another agent understands the user, finds relevant prior work, and continues correctly.";
+  const suggestions =
+    "# Overview\nGenerate 0 to 3 hyperpersonalized suggestions for what this user can do with Codex in this local project.";
+  const internalPrompts = [
+    memory.replaceAll(" ", "\n\t") + "\nAdditional summaries.",
+    suggestions,
+    "## Memory Writing Agent: Phase 2 (Consolidation)\nYou are a Memory Writing Agent.\nYour job: consolidate raw memories.",
+    "This is an app-generated request for a suggested next user message. The user did not write this message. Your suggestion will appear in the user's empty message composer.",
+    "You are an expert at upholding safety and compliance standards for Codex ambient suggestions.",
+    "Your task is to generate a very short title for a conversation based on the user's first message. The title must be 3–7 words, sentence case, with no quotation marks and no markdown formatting.",
+  ];
+  const hooks = internalPrompts.map(() => randomUUID());
+  const hook = hooks[0];
+  const rollout = randomUUID();
+  const old = randomUUID();
+  const legacy = randomUUID();
+  const renamed = randomUUID();
+  const user = randomUUID();
+  const mentioned = randomUUID();
+  const otherProvider = randomUUID();
+
+  function submit(sessionId, ...prompts) {
+    ingestCodexHook(null, "SessionStart", { session_id: sessionId });
+    for (const prompt of prompts) {
+      ingestCodexHook(null, "UserPromptSubmit", { session_id: sessionId, prompt });
+    }
+  }
+  for (const [index, prompt] of internalPrompts.entries()) {
+    submit(hooks[index], prompt);
+    assert.ok(stmts.isMonitorSessionHidden.get(hooks[index]));
+  }
+  submit(user, "Consolidate the supplied rollout summaries for my project");
+  submit(mentioned, "Review my project", suggestions);
+  const quoted = randomUUID();
+  submit(quoted, "Explain this template: " + suggestions);
+  assert.equal(stmts.isMonitorSessionHidden.get(user), undefined);
+  assert.equal(stmts.isMonitorSessionHidden.get(mentioned), undefined);
+
+  const time = new Date(tick()).toISOString();
+  const file = path.join(root, "rollout-2026-12-10T08-00-00-" + rollout + ".jsonl");
+  writeFileSync(
+    file,
+    [
+      { type: "session_meta", payload: { id: rollout, timestamp: time } },
+      { type: "event_msg", timestamp: time, payload: { type: "user_message", message: memory } },
+    ]
+      .map((record) => JSON.stringify(record))
+      .join("\n") + "\n"
+  );
+  assert.equal(ingestCodexTranscript(file, { root }).session.id, rollout);
+  assert.ok(stmts.isMonitorSessionHidden.get(rollout));
+
+  stmts.insertCodexSession.run(
+    old,
+    memory,
+    "completed",
+    null,
+    "unknown",
+    "local",
+    time,
+    time,
+    null
+  );
+  stmts.insertSession.run(otherProvider, memory, "completed", null, "unknown", null);
+  for (const sessionId of [legacy, renamed]) {
+    stmts.insertCodexSession.run(
+      sessionId,
+      "Edited title",
+      "completed",
+      null,
+      "unknown",
+      "local",
+      time,
+      time,
+      null
+    );
+  }
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS codex_memory_sessions (session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE)"
+  );
+  db.prepare("INSERT INTO codex_memory_sessions(session_id) VALUES (?)").run(legacy);
+  stmts.insertEventAt.run(renamed, null, "codex_user_message", null, suggestions, null, time);
+  assert.equal(stmts.isMonitorSessionHidden.get(old), undefined);
+  backfillCodexInternalSessions(db, stmts);
+  for (const sessionId of [old, legacy, renamed])
+    assert.ok(stmts.isMonitorSessionHidden.get(sessionId));
+  assert.equal(stmts.isMonitorSessionHidden.get(otherProvider), undefined);
+  assert.equal(stmts.isMonitorSessionHidden.get(mentioned), undefined);
+  ingestCodexHook(null, "Stop", { session_id: hook });
+  assert.ok(stmts.isMonitorSessionHidden.get(hook));
+
+  const get = (route) => fetch(origin + route).then((response) => response.json());
+  const live = (await get("/api/sessions?monitoring=1&limit=10000")).sessions.map((row) => row.id);
+  for (const id of [user, mentioned, quoted, otherProvider]) assert.ok(live.includes(id));
+  for (const id of [...hooks, rollout, old, legacy, renamed]) assert.ok(!live.includes(id));
+  assert.equal((await get("/api/agents?monitoring=1&session_id=" + hook)).agents.length, 0);
+  assert.equal((await get("/api/events?monitoring=1&session_id=" + hook)).total, 0);
+  assert.equal((await get("/api/sessions/" + hook)).session.id, hook);
+  assert.ok((await get("/api/events?session_id=" + hook)).total > 0);
+
+  const ws = new WebSocket(origin.replace("http:", "ws:") + "/ws");
+  try {
+    await once(ws, "open");
+    const received = once(ws, "message");
+    broadcast("session_updated", stmts.getSession.get(hook));
+    const [message] = await received;
+    assert.equal(JSON.parse(message).data.monitor_hidden, true);
+  } finally {
+    ws.close();
+  }
 });
 
 test("syncs Hermes titles from SQLite or legacy metadata without reopening or overwriting manual names", async () => {

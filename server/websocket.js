@@ -61,13 +61,11 @@ function initWebSocket(server) {
 
 function broadcast(type, data) {
   if (!wss) return;
-  // Live feed consumers can ignore maintenance events for a hidden session.
-  // Historical consumers still receive the same event and can render it.
-  if (
-    type === "new_event" &&
-    data?.session_id &&
-    require("./db").stmts.isMonitorSessionHidden.get(data.session_id)
-  ) {
+  // Monitoring consumers can remove hidden sessions and skip their new events.
+  // Historical consumers still receive the original data with the visibility flag.
+  const sessionId =
+    type === "new_event" ? data?.session_id : type === "session_updated" ? data?.id : null;
+  if (sessionId && require("./db").stmts.isMonitorSessionHidden.get(sessionId)) {
     data = { ...data, monitor_hidden: true };
   }
   const message = JSON.stringify({ type, data, timestamp: new Date().toISOString() });

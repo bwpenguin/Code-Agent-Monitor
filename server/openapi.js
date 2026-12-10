@@ -198,7 +198,7 @@ function createOpenApiSpec() {
           required: false,
           schema: { type: "string", enum: ["1"] },
           description:
-            "Omit sessions paused with the monitoring hide action and internal Codex Guardian review threads.",
+            "Omit sessions paused with the monitoring hide action and internal Codex threads for Guardian reviews, memory, suggestions, or title generation.",
         },
         ProvidersQuery: {
           name: "providers",
