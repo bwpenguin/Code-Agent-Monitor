@@ -7,6 +7,7 @@
     "sessions": "세션 상태"
   },
   "clearColumn": "숨기기",
+  "dragColumn": "드래그하여 열 순서 변경",
   "clearColumnTitle": "새 활동이 있을 때까지 {{column}} 열의 세션 모두 숨기기",
   "clearColumnFailed": "열의 세션을 숨길 수 없습니다",
   "noAgents": "아직 추적된 Agent가 없습니다",

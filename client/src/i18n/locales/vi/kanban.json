@@ -7,6 +7,7 @@
     "sessions": "Trạng thái phiên"
   },
   "clearColumn": "Ẩn hết",
+  "dragColumn": "Kéo để sắp xếp lại các cột",
   "clearColumnTitle": "Ẩn tất cả phiên trong cột {{column}} cho đến khi có hoạt động mới",
   "clearColumnFailed": "Không thể ẩn các phiên trong cột",
   "noAgents": "Chưa có Agent được theo dõi",

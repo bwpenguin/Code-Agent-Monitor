@@ -1,5 +1,5 @@
 {
-  "title": "Kanban 看板",
+  "title": "看板",
   "subtitle": "按状态排列的 Agent 看板视图",
   "subtitleSessions": "按状态排列的会话看板视图",
   "viewToggle": {
@@ -7,6 +7,7 @@
     "sessions": "会话状态"
   },
   "clearColumn": "清除",
+  "dragColumn": "拖动以调整列顺序",
   "clearColumnTitle": "清除「{{column}}」列中的所有会话，有新活动时恢复显示",
   "clearColumnFailed": "无法清除本列会话",
   "noAgents": "暂无追踪的 Agent",

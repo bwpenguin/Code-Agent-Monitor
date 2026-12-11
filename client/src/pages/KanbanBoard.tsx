@@ -276,6 +276,23 @@ const SESSION_COLUMNS: EffectiveSessionStatus[] = [
 const COLUMN_PAGE_SIZE = 10;
 /** localStorage key mirroring the last chosen board, used when the URL does not name one. */
 const VIEW_STORAGE_KEY = "kanban-board-view";
+/** localStorage keys holding the user's column order, one per board. */
+const COLUMN_ORDER_KEYS: Record<BoardView, string> = {
+  agents: "kanban-column-order-agents",
+  sessions: "kanban-column-order-sessions",
+};
+
+/** Read a stored column order; anything unreadable or malformed falls back to the default order. */
+function readColumnOrder(view: BoardView): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(COLUMN_ORDER_KEYS[view]) ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((key): key is string => typeof key === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 /** Group monitored sessions by provider or by their effective lifecycle status. */
 export function KanbanBoard() {
@@ -291,6 +308,13 @@ export function KanbanBoard() {
   const [loading, setLoading] = useState(true);
   const requestSequence = useRef(0);
   const [expanded, setExpanded] = useState<Record<string, number>>({});
+  /** User-chosen column order per board; keys not listed keep their default order, after the listed ones. */
+  const [columnOrder, setColumnOrder] = useState<Record<BoardView, string[]>>(() => ({
+    agents: readColumnOrder("agents"),
+    sessions: readColumnOrder("sessions"),
+  }));
+  /** Column being dragged, kept in a ref so the drop handler never depends on dataTransfer. */
+  const draggingColumn = useRef<string | null>(null);
 
   /** Switch boards and reset each column's "show more" pagination. */
   const setView = useCallback(
@@ -377,32 +401,63 @@ export function KanbanBoard() {
       (a, b) =>
         Date.parse(b.last_activity || b.started_at) - Date.parse(a.last_activity || a.started_at)
     );
-    if (view === "agents") {
-      return PROVIDER_COLUMNS.map((provider) => ({
-        key: provider,
-        filter: { provider },
-        label: provider === "claude" ? "Claude Code" : providerLabel(provider),
-        color: "text-gray-200",
-        dot: "",
-        pulse: false,
-        help: undefined,
-        items: byActivity.filter((session) => (session.provider ?? "claude") === provider),
-      })).filter((column) => column.items.length || loading);
-    }
-    return SESSION_COLUMNS.map((status) => {
-      const config = SESSION_STATUS_CONFIG[status];
-      return {
-        key: status,
-        filter: { status },
-        label: t(config.labelKey),
-        color: config.color,
-        dot: config.dot,
-        pulse: status === "active" || status === "waiting",
-        help: t(`tooltip.session.${status}`),
-        items: byActivity.filter((session) => effectiveSessionStatus(session) === status),
-      };
-    });
-  }, [loading, sessions, t, view]);
+    const ordered =
+      view === "agents"
+        ? PROVIDER_COLUMNS.map((provider) => ({
+            key: provider,
+            filter: { provider },
+            label: provider === "claude" ? "Claude Code" : providerLabel(provider),
+            color: "text-gray-200",
+            dot: "",
+            pulse: false,
+            help: undefined,
+            items: byActivity.filter((session) => (session.provider ?? "claude") === provider),
+          })).filter((column) => column.items.length || loading)
+        : SESSION_COLUMNS.map((status) => {
+            const config = SESSION_STATUS_CONFIG[status];
+            return {
+              key: status,
+              filter: { status },
+              label: t(config.labelKey),
+              color: config.color,
+              dot: config.dot,
+              pulse: status === "active" || status === "waiting",
+              help: t(`tooltip.session.${status}`),
+              items: byActivity.filter((session) => effectiveSessionStatus(session) === status),
+            };
+          });
+    // Sort is stable, so columns the user never moved keep their default relative order.
+    const rank = new Map<string, number>(columnOrder[view].map((key, index) => [key, index]));
+    return ordered.sort(
+      (a, b) =>
+        (rank.get(a.key) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.key) ?? Number.MAX_SAFE_INTEGER)
+    );
+  }, [columnOrder, loading, sessions, t, view]);
+
+  /** Move the dragged column to the drop target's position and remember the new order. */
+  const reorderColumns = useCallback(
+    (fromKey: string, toKey: string) => {
+      draggingColumn.current = null;
+      if (fromKey === toKey) return;
+      const moved: string[] = columns.map((column) => column.key).filter((key) => key !== fromKey);
+      moved.splice(moved.indexOf(toKey), 0, fromKey);
+      // Columns hidden right now (empty agent lanes) keep their place at the end of the stored order.
+      const hidden = [
+        ...columnOrder[view],
+        ...(view === "agents" ? PROVIDER_COLUMNS : SESSION_COLUMNS),
+      ]
+        .filter((key) => !moved.includes(key))
+        .filter((key, index, all) => all.indexOf(key) === index);
+      const next = [...moved, ...hidden];
+      setColumnOrder((prev) => ({ ...prev, [view]: next }));
+      try {
+        localStorage.setItem(COLUMN_ORDER_KEYS[view], JSON.stringify(next));
+      } catch {
+        // A full or blocked localStorage only costs the order on the next reload.
+      }
+    },
+    [columnOrder, columns, view]
+  );
   const total = sessions.length;
   const subtitle = t("sessionCount", { count: total });
 
@@ -471,6 +526,16 @@ export function KanbanBoard() {
           return (
             <Column
               key={key}
+              columnKey={key}
+              onDragStartColumn={(dragged) => {
+                draggingColumn.current = dragged;
+              }}
+              onDropColumn={(target) => {
+                if (draggingColumn.current) reorderColumns(draggingColumn.current, target);
+              }}
+              onDragEndColumn={() => {
+                draggingColumn.current = null;
+              }}
               label={label}
               color={color}
               dotClass={dot}
@@ -564,6 +629,14 @@ function ViewToggle({ view, onChange }: ViewToggleProps) {
 
 /** Props for {@link Column}. */
 interface ColumnProps {
+  /** Stable column id (provider or status), carried through the drag. */
+  columnKey: string;
+  /** Records which column a header drag started on. */
+  onDragStartColumn: (key: string) => void;
+  /** Called with this column's key when a dragged column is dropped on it. */
+  onDropColumn: (targetKey: string) => void;
+  /** Called when a header drag ends without a drop, so a cancelled drag leaves nothing pending. */
+  onDragEndColumn: () => void;
   label: string;
   /** Accent color class for the column header. */
   color: string;
@@ -593,6 +666,10 @@ interface ColumnProps {
  * cards, an empty message, and a "show more" button when more cards remain.
  */
 function Column({
+  columnKey,
+  onDragStartColumn,
+  onDropColumn,
+  onDragEndColumn,
   label,
   color,
   dotClass,
@@ -615,9 +692,28 @@ function Column({
   return (
     <section
       aria-label={label}
+      onDragOver={(event) => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        onDropColumn(columnKey);
+      }}
       className="bg-surface-1 rounded-xl border border-border p-3 flex flex-col flex-shrink-0 w-72"
     >
-      <div className="flex items-center gap-2 mb-4 px-1">
+      <div
+        draggable
+        title={t("dragColumn")}
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = "move";
+          // Chrome only starts a drag when some data is set; the ref is the real source of truth.
+          event.dataTransfer.setData("text/plain", columnKey);
+          onDragStartColumn(columnKey);
+        }}
+        onDragEnd={onDragEndColumn}
+        className="flex items-center gap-2 mb-4 px-1 cursor-grab active:cursor-grabbing"
+      >
         {dotClass && (
           <span
             className={`w-2 h-2 rounded-full ${dotClass} ${pulse ? "animate-pulse-dot" : ""}`}

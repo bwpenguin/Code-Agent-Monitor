@@ -111,6 +111,66 @@ it("places all sessions of an agent together and returns a hidden session after 
   ).toBeInTheDocument();
 });
 
+it("reorders columns by dragging a column header and remembers the order", async () => {
+  list.mockImplementation(async ({ status }) => ({
+    sessions: sessions.filter((session) => session.status === status),
+    total: sessions.filter((session) => session.status === status).length,
+  }));
+
+  const { unmount } = render(
+    <MemoryRouter initialEntries={["/kanban?view=agents"]}>
+      <KanbanBoard />
+    </MemoryRouter>
+  );
+  await screen.findByRole("region", { name: "Hermes" });
+  const order = () =>
+    screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"));
+  expect(order()).toEqual(["Hermes", "WorkBuddy", "Antigravity", "DSH"]);
+
+  const drag = (from: string, to: string) => {
+    const source = within(screen.getByRole("region", { name: from })).getByTitle(
+      "Drag to reorder columns"
+    );
+    const target = screen.getByRole("region", { name: to });
+    fireEvent.dragStart(source, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
+    fireEvent.drop(target, { dataTransfer: { dropEffect: "" } });
+  };
+
+  drag("DSH", "Hermes");
+  expect(order()).toEqual(["DSH", "Hermes", "WorkBuddy", "Antigravity"]);
+  expect(localStorage.getItem("kanban-column-order-agents")).toBe(
+    JSON.stringify([
+      "dsh",
+      "hermes",
+      "workbuddy",
+      "antigravity",
+      "claude",
+      "cursor",
+      "codex",
+      "codebuddy",
+    ])
+  );
+
+  // The order survives a reload.
+  unmount();
+  render(
+    <MemoryRouter initialEntries={["/kanban?view=agents"]}>
+      <KanbanBoard />
+    </MemoryRouter>
+  );
+  await screen.findByRole("region", { name: "DSH" });
+  expect(order()).toEqual(["DSH", "Hermes", "WorkBuddy", "Antigravity"]);
+  expect(screen.queryByRole("region", { name: "Claude Code" })).not.toBeInTheDocument();
+
+  // The Sessions board has its own order.
+  fireEvent.click(screen.getByRole("tab", { name: "Session status" }));
+  drag("Abandoned", "Active");
+  expect(order()).toEqual(["Abandoned", "Active", "Waiting", "Completed", "Error"]);
+  expect(localStorage.getItem("kanban-column-order-sessions")).toBe(
+    JSON.stringify(["abandoned", "active", "waiting", "completed", "error"])
+  );
+});
+
 it("clears sessions beyond the first page in either board view", async () => {
   const hermes = Array.from({ length: 12 }, (_, i) => ({ ...running, id: "hermes-" + i }));
   let rows: Session[] = [...hermes, ...sessions.filter((session) => session.provider === "dsh")];
